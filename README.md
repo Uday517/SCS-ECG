@@ -97,8 +97,10 @@ with `uifigure` rather than in App Designer, so that it can be reviewed in a dif
 ## Documents: build, CI and releases
 
 - **Sources and PDFs** both live in `doc/` (same file name, `.tex` and `.pdf`).
-- **Rebuild locally**: `doc/build.sh` (needs TeX Live / MacTeX) — or upload the `.tex`
-  to Overleaf if you prefer.
+- **Rebuild locally**: `doc/build.sh`; **verify**: `doc/check.sh` (fails on LaTeX errors,
+  undefined references and over-wide boxes). Both need TeX Live / MacTeX.
+- Nobody edits LaTeX by hand: the assistant that changes a `.tex` runs `doc/check.sh` and
+  commits the `.tex` **and** the `.pdf` together (see `AGENTS.md`).
 - **CI**: `.github/workflows/docs.yml` builds every document on each push/PR that
   touches `doc/**.tex`, fails on a LaTeX error, and on `main` commits the rebuilt PDFs
   back to the repository.

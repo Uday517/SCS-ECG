@@ -13,6 +13,8 @@ the definition of done. The short version:
 - Run `run_all_tests` before proposing a change; there is no CI for MATLAB.
 - Never invent thresholds, SIL values, failure rates, dates or references.
 - Do not add toolboxes, dependencies, or restructure the repo.
+- **LaTeX: you edit and you build.** Change the `.tex`, run `./doc/check.sh`, fix every
+  error, then commit `.tex` and `.pdf` together. Never hand an unbuilt `.tex` back.
 
 Project skills live in `.claude/skills/`:
 `matlab-module`, `docs-latex`, `safety-traceability`.

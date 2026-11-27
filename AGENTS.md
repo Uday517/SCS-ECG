@@ -79,6 +79,20 @@ doc/build.sh     # rebuild every PDF (needs TeX Live / MacTeX)
 - Keep the Harvard style of the bibliography; do not add `[TBC]` markers.
 - If a requirement changes, update **both** the specification and the safety analysis.
 
+## Documents are edited by assistants
+
+The team does not edit LaTeX by hand. If a `.tex` must change, the assistant changes it,
+builds it, verifies it and commits it — it never returns the file with instructions for a
+human to build.
+
+```
+./doc/check.sh      # builds all six documents; fails on errors, undefined refs, wide boxes
+```
+
+Rules: run `git pull --ff-only` first (CI commits PDFs), fix every error before committing,
+commit `.tex` and `.pdf` together, and report the exact final line of `check.sh`
+(`All documents build clean.`) or the first error.
+
 ## Git
 
 - Branches: `feat/<thing>`, `fix/<thing>`, `docs/<thing>`.
