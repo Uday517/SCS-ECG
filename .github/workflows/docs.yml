@@ -1,0 +1,66 @@
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'doc/**.tex'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - 'doc/**.tex'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        doc:
+          - HIS_SCS_Project_Plan
+          - HIS_SCS_Literature_Review
+          - HIS_SCS_Design_Specification
+          - HIS_SCS_Safety_Analysis_and_Estimation
+          - HIS_SCS_Task2_Heart_Cycle_and_ECG
+          - HIS_SCS_Team_Briefing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: xu-cheng/latex-action@v3
+        with:
+          root_file: doc/${{ matrix.doc }}.tex
+          work_in_root_file_dir: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.doc }}
+          path: doc/${{ matrix.doc }}.pdf
+          if-no-files-found: error
+
+  commit-pdfs:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Copy rebuilt PDFs into doc/
+        run: |
+          find artifacts -name '*.pdf' -exec cp {} doc/ \;
+          ls -l doc/*.pdf
+      - name: Commit if changed
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add doc/*.pdf
+          if git diff --staged --quiet; then
+            echo "PDFs already up to date"
+          else
+            git commit -m "docs: rebuild PDFs [skip ci]"
+            git push
+          fi

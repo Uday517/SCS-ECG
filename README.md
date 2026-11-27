@@ -18,14 +18,29 @@ run_demo         % generate -> detect -> rhythm -> alarm, one line of output
 run_demo(true)   % same, with a plot
 ```
 
-## Requirements
+## Install (MATLAB and toolboxes)
 
-- **MATLAB**: the release provided by the university licence. Everyone uses the
-  **same release** — files saved in a newer release do not open in an older one.
-  Record the release you use here: `R20__`.
-- **Toolboxes**: Signal Processing (required); Statistics and Machine Learning
-  (baseline classifier); Deep Learning (optional, only for the CNN/LSTM variant).
-- `setup` fails loudly if the Signal Processing Toolbox is missing.
+Everyone uses the **same release** — files saved in a newer release do not open in an
+older one. Get it from the university licence portal, not from a random download.
+
+| Component | Needed for | Status |
+|---|---|---|
+| MATLAB (base) | everything | required |
+| Signal Processing Toolbox | filtering, `findpeaks`, QRS detection | **required** — `setup` fails without it |
+| Statistics and Machine Learning Toolbox | baseline classifier (decision tree / random forest) | required for WP7/ML |
+| Deep Learning Toolbox | optional CNN / LSTM variant of the classifier | optional |
+
+Check after installing:
+
+```matlab
+ver
+license('test','Signal_Toolbox')
+license('test','Statistics_Toolbox')
+license('test','Deep_Learning_Toolbox')
+```
+
+No MATLAB at hand? **MATLAB Online** works with the same campus licence in a browser.
+Do not save `.mlx`/`.mat` from Online into the repo: Online is often a newer release.
 
 ## Layout
 
@@ -78,6 +93,38 @@ with `uifigure` rather than in App Designer, so that it can be reviewed in a dif
 | `doc/HIS_SCS_Design_Specification.pdf` | 18 | requirements, use cases, maths, architecture, UML, behaviour, real-time |
 | `doc/HIS_SCS_Safety_Analysis_and_Estimation.pdf` | 16 | hazards, SIL, FMEA/FTA/ETA, effort incl. COCOMO II |
 | `doc/HIS_SCS_Team_Briefing.pdf` | 10 | status, expectations, per-person tasks, rotation |
+
+## Documents: build, CI and releases
+
+- **Sources and PDFs** both live in `doc/` (same file name, `.tex` and `.pdf`).
+- **Rebuild locally**: `doc/build.sh` (needs TeX Live / MacTeX) — or upload the `.tex`
+  to Overleaf if you prefer.
+- **CI**: `.github/workflows/docs.yml` builds every document on each push/PR that
+  touches `doc/**.tex`, fails on a LaTeX error, and on `main` commits the rebuilt PDFs
+  back to the repository.
+- **Releases**: pushing a tag `v*` (e.g. `v1.0`) triggers `.github/workflows/release.yml`,
+  which rebuilds all documents and attaches the PDFs to the release — downloadable from
+  the *Releases* page. Tags follow the milestones: `v0.1` M1, `v1.0` M2, `v1.1` M3,
+  `v1.2` M4, `v1.3` M5, `v1.4` final.
+
+```bash
+git tag v1.0 && git push origin v1.0     # publishes a release with the PDFs
+```
+
+## Working with AI assistants
+
+The repository is set up so that an assistant has the same rules as a human:
+
+| File | Read by | Purpose |
+|---|---|---|
+| `AGENTS.md` | most agents (Codex, Cursor, Copilot, …) | non-negotiables, conventions, definition of done |
+| `CLAUDE.md` | Claude Code | short pointer + the critical rules |
+| `.claude/skills/matlab-module/` | Claude Code skills | how to change a module safely |
+| `.claude/skills/docs-latex/` | Claude Code skills | how to edit and rebuild the documents |
+| `.claude/skills/safety-traceability/` | Claude Code skills | hazard → requirement → test discipline |
+
+Rule of thumb for any assistant: **read the specification, do not invent numbers,
+do not change interfaces, run the tests, keep the diff small.**
 
 ## Team and modules
 
