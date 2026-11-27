@@ -1,0 +1,238 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs,longtable,array,enumitem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[protrusion=true,expansion=false]{microtype}
+\usepackage[authoryear,round,sort]{natbib}
+\setlength{\emergencystretch}{1.5em}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black]{hyperref}
+
+\newcommand{\tbc}{\textbf{[TBC]}}
+
+\title{Lab Task 2: Specification, Heart Cycle and ECG\\[2pt]\large HIS -- Safety Critical Systems, Winter Semester 2026/2027}
+\author{Project team\\[4pt]
+Uday Kumar Reddy Ramireddy (1691328)\\ Ishika (1691740)\\ Sourabh Chittaranjan Bera (1693786)\\ Zoa Ahmed (1693773)\\
+Akanksha Thakur (1691456)\\ Zahra Vora (1694374)\\ Chandana Gangadhar (1691021)\\ Areesha Sayed (1691779)\\[6pt]
+Supervised by Prof.\ Dr.\ Matthias F.\ Wagner}
+\date{Version 0.1 -- \today}
+
+\begin{document}
+\maketitle
+\newpage
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Progress documentation}
+\begin{samepage}
+The lab sheet asks us to get acquainted with the basic specification and to document our progress. This section is updated every week.
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.3cm}p{7.2cm}p{3.2cm}@{}}
+\toprule
+Date & Activity & Status\\
+\midrule
+12 Nov 2026 & Lab project opened on Moodle; lab sheet and course slides received & done\\
+18 Nov 2026 & Lab sheet and lecture slides 1--4 analysed; project plan, literature review and draft specification written & done\\
+18 Nov 2026 & Question about the missing ECG specification posted in the course forum & answered\\
+19 Nov 2026 & Lecture 5 clarifies that the basic specification must be researched by the team (no file is handed out) & done\\
+19 Nov 2026 & Slides 5--6 analysed (Medical Digital Twin, classification/forecasting, PTB-XL, IEC 61508) & done\\
+04 Dec 2026 & Draft specification baselined from that research (M2) & open\\
+04 Dec 2026 & Heart cycle and ECG explanation reviewed by all team members & open\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+
+\section{Understanding of the specification}
+\textbf{Status:} There is no specification file to wait for: the lecture states that \emph{the basic specification of the software must be researched}. The understanding below is therefore compiled from the lab sheet, the lecture slides and the domain literature, and is our own specification work.
+
+\paragraph{What the lab sheet requires.}
+\begin{itemize}[noitemsep]
+  \item Develop a Medical Digital Twin of the heart's electrical activity: an application for the monitoring, analysis and visualization of ECGs, with classification and/or forecasting as the two research questions.
+  \item Implement in Matlab, including a graphical simulation of displays and buttons.
+  \item Follow an appropriate process model and IEC 61508, and produce the engineering artifacts (requirements, hazard analysis, verification).
+  \item The user interface design is the team's responsibility.
+  \item Develop skills in written communication, programming and hazard analysis.
+  \item Deliver a project plan, literature review and draft specification first; the final deadline is 22 January 2027, 12:00.
+\end{itemize}
+
+\paragraph{Open questions for the lecturer.}
+\begin{enumerate}[noitemsep]
+  \item How much AI/ML is expected: is classification sufficient, or is forecasting required as well?
+  \item Which deliverables and format are expected for the final submission?
+  \item Which Matlab toolboxes may we rely on (Deep Learning Toolbox, Signal Processing Toolbox)?
+\end{enumerate}
+
+%=====================================================================
+\section{The human heart cycle (task 2a)}
+
+\subsection{Anatomy and circulation}
+The heart is a muscular pump with four chambers: the right and left atrium (receiving chambers) and the right and left ventricle (pumping chambers). Four valves keep the blood flowing in one direction: the tricuspid valve (right atrium to right ventricle), the pulmonary valve (right ventricle to pulmonary artery), the mitral valve (left atrium to left ventricle) and the aortic valve (left ventricle to aorta) \citep{guyton}.
+\begin{itemize}[noitemsep]
+  \item \textbf{Pulmonary circulation:} oxygen-poor blood goes from the right ventricle to the lungs and returns oxygen-rich to the left atrium.
+  \item \textbf{Systemic circulation:} the left ventricle pumps oxygen-rich blood through the aorta to the body; it returns oxygen-poor to the right atrium.
+\end{itemize}
+
+\subsection{Electrical conduction system}
+Each heartbeat is triggered by an electrical impulse that spreads through the heart in a fixed order \citep{guyton}:
+\begin{enumerate}[noitemsep]
+  \item \textbf{Sinoatrial (SA) node} (right atrium): the natural pacemaker, fires about 60--100 times per minute at rest.
+  \item \textbf{Atrial muscle}: the impulse spreads across both atria, which contract.
+  \item \textbf{Atrioventricular (AV) node}: conducts slowly, which delays the impulse by about 0.1\,s so the ventricles can fill.
+  \item \textbf{Bundle of His and bundle branches}: carry the impulse down the septum.
+  \item \textbf{Purkinje fibres}: spread the impulse quickly through the ventricular walls, so the ventricles contract almost simultaneously.
+\end{enumerate}
+If the SA node fails, the AV node or ventricular tissue can take over at a lower rate; this is why some rhythms are slow but still organised.
+
+\subsection{Phases of the cardiac cycle}
+\begin{samepage}
+One cardiac cycle is one complete beat. At a resting rate of about 75\,bpm it lasts about $60/75 = 0.8$\,s, of which roughly 0.3\,s is systole (contraction) and 0.5\,s diastole (relaxation and filling) \citep{guyton}. At higher heart rates diastole shortens most.
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.6cm}p{6.2cm}p{3cm}@{}}
+\toprule
+Phase & What happens & ECG marker\\
+\midrule
+Atrial systole & Atria contract and top up ventricular filling; AV valves open & after P wave\\
+Isovolumetric contraction & Ventricles start to contract, all valves closed, pressure rises; first heart sound (AV valves close) & QRS complex\\
+Ventricular ejection & Aortic and pulmonary valves open, blood is ejected & ST segment\\
+Isovolumetric relaxation & Ventricles relax, pressure falls; semilunar valves close (second heart sound) & T wave (repolarization)\\
+Ventricular filling & AV valves open, blood flows from atria into ventricles & baseline (TP segment)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+The key point for an ECG monitor: the electrical signal \emph{precedes} the mechanical action. The ECG shows that the heart is electrically active, but not directly how well it pumps. For example, an organised electrical rhythm without effective pumping can exist, which is a limit of ECG monitoring that the simulator documentation should mention.
+
+%=====================================================================
+\section{Principal structure of the electrocardiogram (task 2b)}
+
+\subsection{What an ECG measures}
+An electrocardiogram records the small voltage differences (about 1\,mV for the QRS complex) that the heart's electrical activity creates on the body surface, measured between electrodes on the skin \citep{kligfield,clifford}. The depolarization wave spreading through the heart muscle causes a deflection; the later recovery (repolarization) causes another.
+
+\begin{samepage}
+\subsection{Waves, segments and intervals}
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,>=Stealth]
+  % grid
+  \draw[gray!20] (0,-2.3) grid[step=0.5] (8,2.3);
+  % waveform
+  \draw[very thick,blue!60!black] (0,0)--(0.5,0);
+  \draw[very thick,blue!60!black] plot[smooth] coordinates {(0.5,0) (0.8,0.15) (1.1,0.25) (1.4,0.15) (1.7,0)};
+  \draw[very thick,blue!60!black] (1.7,0)--(2.4,0)--(2.5,-0.15)--(2.8,1.6)--(3.1,-0.35)--(3.3,0)--(3.8,0);
+  \draw[very thick,blue!60!black] plot[smooth] coordinates {(3.8,0) (4.4,0.25) (5.0,0.42) (5.6,0.25) (6.2,0)};
+  \draw[very thick,blue!60!black] (6.2,0)--(8,0);
+  % labels
+  \node[font=\small] at (1.1,0.6) {P};
+  \node[font=\small] at (2.5,-0.5) {Q};
+  \node[font=\small] at (2.8,1.9) {R};
+  \node[font=\small] at (3.15,-0.65) {S};
+  \node[font=\small] at (5.0,0.8) {T};
+  % intervals
+  \draw[<->] (0.5,-1.0)--(2.4,-1.0) node[midway,below,font=\scriptsize] {PR interval};
+  \draw[<->] (2.4,-1.0)--(3.3,-1.0);
+  \node[font=\scriptsize] at (2.85,-1.3) {QRS};
+  \draw[<->] (2.4,-1.8)--(6.2,-1.8) node[midway,below,font=\scriptsize] {QT interval};
+  \draw[<->] (3.3,0.9)--(3.8,0.9) node[above,font=\scriptsize] {ST};
+\end{tikzpicture}
+\end{center}
+\noindent\small Schematic of one normal beat (not to scale; one grid square is 0.05\,s horizontally).\normalsize
+\end{samepage}
+\pagebreak[0]
+
+\begin{samepage}
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.4cm}p{6.1cm}p{4.2cm}@{}}
+\toprule
+Feature & Meaning & Typical adult value\\
+\midrule
+P wave & Atrial depolarization & about 80--100\,ms, small positive wave\\
+PR interval & Start of P to start of QRS; includes the AV-node delay & 120--200\,ms\\
+QRS complex & Ventricular depolarization (Q: first downward, R: first upward, S: following downward deflection) & 80--120\,ms\\
+ST segment & End of QRS to start of T; ventricles are fully depolarized; elevation or depression can indicate ischaemia & close to baseline\\
+T wave & Ventricular repolarization & follows ST segment\\
+QT interval & Start of QRS to end of T; depends on heart rate, therefore corrected (QTc) & QTc about $<$ 440--460\,ms\\
+RR interval & Time between two successive R peaks & $60/\text{HR}$ seconds\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+Atrial repolarization is hidden inside the QRS complex because the ventricular signal is much larger.
+
+\subsection{Heart rate from the ECG}
+\[ \text{HR}\,[\text{bpm}] = \frac{60}{\text{RR}\,[\text{s}]} \]
+On standard paper (25\,mm/s) one large square (5\,mm) is 0.2\,s, so HR $\approx 300/n$, where $n$ is the number of large squares between two R peaks. A small square is 1\,mm = 0.04\,s horizontally and 0.1\,mV vertically at the standard gain of 10\,mm/mV \citep{kligfield}. Rhythm regularity is judged from the variation of consecutive RR intervals.
+
+\subsection{Leads and electrodes}
+A \emph{lead} is a specific view of the heart's electrical activity formed from electrode combinations \citep{kligfield}.
+\begin{itemize}[noitemsep]
+  \item \textbf{Limb leads (Einthoven):} I = LA$-$RA, II = LL$-$RA, III = LL$-$LA, where RA, LA and LL are electrodes on the right arm, left arm and left leg.
+  \item \textbf{Augmented leads:} aVR, aVL, aVF, also in the frontal plane.
+  \item \textbf{Chest leads:} V1 to V6, in the horizontal plane.
+  \item A standard diagnostic ECG has 12 leads; bedside monitors typically display one to three, often lead II, where P wave and QRS are well visible.
+\end{itemize}
+\pagebreak[0]
+
+\begin{samepage}
+\subsection{Normal values and common abnormalities}
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.6cm}p{9.2cm}@{}}
+\toprule
+Condition & ECG appearance\\
+\midrule
+Normal sinus rhythm & P before every QRS, regular RR, HR 60--100\,bpm\\
+Bradycardia / tachycardia & Regular rhythm with HR below 60 / above 100\,bpm (alarm limits for monitoring are set separately)\\
+Premature ventricular contraction (PVC) & Early, wide and bizarre QRS without preceding P wave, often followed by a pause\\
+Atrial fibrillation & Irregularly irregular RR intervals, no distinct P waves\\
+Ventricular fibrillation & Chaotic waveform without identifiable QRS; life-threatening, needs immediate action\\
+Asystole & No electrical activity (flat line); life-threatening\\
+Artifacts & Baseline wander (breathing, movement), muscle noise, 50\,Hz mains interference, electrode-off (flat or saturated signal)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+\pagebreak[0]
+
+%=====================================================================
+\begin{samepage}
+\section{Consequences for the simulator}
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.3cm}p{7.5cm}@{}}
+\toprule
+Physiological fact & Consequence for the Matlab simulator\\
+\midrule
+A beat consists of P, QRS and T with fixed timing relations & The signal generator models each wave separately (for example as a sum of Gaussians, as in the dynamical model of McSharry et al.\ \citep{mcsharry}) with adjustable timing and amplitude\\
+HR follows from RR intervals & Heart rate and rhythm regularity are computed from detected R peaks\\
+R peak is narrow and dominant & Beat detection uses a QRS detector such as Pan--Tompkins \citep{pantompkins}\\
+Life-threatening rhythms have no normal QRS & Alarm logic needs an independent ``no QRS for $T$ seconds'' check (asystole), not only HR limits\\
+Electrical activity does not prove effective pumping & Documentation states that the simulator shows electrical activity only\\
+Artifacts and electrode-off are common & Signal quality check and technical alarms; no rhythm conclusion on bad signal\\
+Different users need different information & Physician view with intervals and settings, nurse view with alarms, patient view simplified\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+\pagebreak[0]
+
+%=====================================================================
+\begin{samepage}
+\begin{thebibliography}{99}
+\small
+\bibitem[Clifford, Azuaje and McSharry(2006)]{clifford} Clifford, G.D., Azuaje, F. and McSharry, P. (eds.) (2006) \emph{Advanced methods and tools for ECG data analysis}. Boston, MA: Artech House.
+\bibitem[Hall(2021)]{guyton} Hall, J.E. and Hall, M.E. (2021) \emph{Guyton and Hall textbook of medical physiology}. 14th edn. Philadelphia, PA: Elsevier.
+\bibitem[Kligfield et al.(2007)]{kligfield} Kligfield, P., Gettes, L.S., Bailey, J.J., Childers, R., Deal, B.J., Hancock, E.W., van Herpen, G., Kors, J.A., Macfarlane, P., Mirvis, D.M., Pahlm, O., Rautaharju, P. and Wagner, G.S. (2007) `Recommendations for the standardization and interpretation of the electrocardiogram: Part I: the electrocardiogram and its technology', \emph{Circulation}, 115(10), pp.~1306--1324.
+\bibitem[McSharry et al.(2003)]{mcsharry} McSharry, P.E., Clifford, G.D., Tarassenko, L. and Smith, L.A. (2003) `A dynamical model for generating synthetic electrocardiogram signals', \emph{IEEE Transactions on Biomedical Engineering}, 50(3), pp.~289--294.
+\bibitem[Pan and Tompkins(1985)]{pantompkins} Pan, J. and Tompkins, W.J. (1985) `A real-time QRS detection algorithm', \emph{IEEE Transactions on Biomedical Engineering}, BME-32(3), pp.~230--236.
+\end{thebibliography}
+\end{samepage}
+
+\end{document}

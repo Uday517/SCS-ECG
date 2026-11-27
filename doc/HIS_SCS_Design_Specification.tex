@@ -1,0 +1,657 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs,longtable,array,enumitem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[protrusion=true,expansion=false]{microtype}
+\usepackage[authoryear,round,sort]{natbib}
+\setlength{\emergencystretch}{1.5em}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black]{hyperref}
+
+\title{Design Specification\\[2pt]\large ECG Monitoring, Analysis and Visualization Simulator (Medical Digital Twin)\\
+HIS -- Safety Critical Systems, Winter Semester 2026/2027}
+\author{Project team\\[4pt]Uday Kumar Reddy Ramireddy (1691328)\\ Ishika (1691740)\\ Sourabh Chittaranjan Bera (1693786)\\ Zoa Ahmed (1693773)\\ Akanksha Thakur (1691456)\\ Zahra Vora (1694374)\\ Chandana Gangadhar (1691021)\\ Areesha Sayed (1691779)\\[6pt] Supervised by Prof.\ Dr.\ Matthias F.\ Wagner}
+\date{Version 1.0 -- \today}
+
+\begin{document}
+\maketitle
+\begin{center}\small
+\textbf{Note:} This specification is the team's own work: the lecture requires the basic specification to be researched, not handed out. Numeric values are team defaults stored in the configuration file, confirmed at milestone M2, and are not clinical recommendations. The hazard, risk and safety-integrity analysis is the companion document \emph{Safety Analysis and Effort Estimation}.
+\end{center}
+\newpage
+\tableofcontents
+\newpage
+
+\section{Introduction}
+\subsection{Purpose}
+This document specifies the ECG monitoring, analysis and visualization simulator. It is derived from the lab sheet, the lecture slides and the domain literature reviewed in the companion literature review, and it is baselined as v1.0 at milestone M2. The hazard, risk and safety-integrity analysis that belongs to it is a separate document (\emph{Safety Analysis and Effort Estimation}); its results are reflected in the safety requirements of Section~6.
+
+\subsection{Scope and system context}
+The system is a Matlab application with graphical displays and buttons that implements a Medical Digital Twin of the heart's electrical activity: it acquires ECG signals --- synthetic generator plus recorded data such as the PTB-XL database \citep{ptbxl} --- analyses them (rhythm detection plus a classification/forecast component) and presents them as a bedside monitor. The basic specification is researched by the team from the lab sheet, the lectures and the literature \citep{venkatesh}. Orientation standards are IEC~62304, ISO~14971, IEC~60601-2-27 and IEC~60601-1-8 \citep{iec62304,iso14971,iec60601-2-27,iec60601-1-8}; the engineering process follows SWEBOK \citep{swebok}, and the safety-integrity assumption (SIL~2 for the alarm function) follows IEC~61508 \citep{iec61508}. The system is for education and is never used on patients. A permanent banner ``SIMULATION -- NOT FOR CLINICAL USE'' is shown. For the choice of methods we use a working integrity level of SIL~2 for the alarm function (IEC 61508 orientation); this assumption is to be confirmed with the lecturer (Section~20).
+
+\begin{samepage}
+\subsection{Definitions}
+\begin{center}
+\small
+\begin{tabular}{@{}lp{11cm}@{}}
+\toprule
+Term & Meaning\\
+\midrule
+ECG & Electrocardiogram\\
+HR & Heart rate in beats per minute (bpm)\\
+QRS & Ventricular depolarization complex\\
+PVC & Premature ventricular contraction\\
+Physiological alarm & Alarm caused by the patient's condition\\
+Technical alarm & Alarm caused by system or signal problems\\
+Simulation mode & Operation with generated or replayed signals\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+
+\section{Stakeholders and users}
+\begin{samepage}
+\begin{center}
+\small
+\begin{tabular}{@{}lp{4.5cm}p{6.5cm}@{}}
+\toprule
+User & Needs & Permissions\\
+\midrule
+Physician & Full clinical view, configure limits, review history, annotate, export & Full access incl.\ alarm limits within absolute safety bounds\\
+Nurse & Continuous monitoring, quick alarm handling & View, acknowledge and silence alarms, adjust limits only within physician-defined range\\
+Patient & Simple, reassuring status information & Read-only simplified view; no alarm settings; no clinical interpretation\\
+Paramedic & Fast, robust rhythm information in the field & Read-only monitor view with classification result; no configuration\\
+Relative / layperson & Reassurance without clinical interpretation & Read-only simplified status, no alarm details\\
+Tester / lecturer & Demonstrate behaviour in simulated situations & Select simulated rhythm and faults\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+
+\section{Use cases}
+\begin{samepage}
+\begin{center}
+\small
+\begin{tabular}{@{}lllp{6.2cm}@{}}
+\toprule
+ID & Actor & Name & Short description\\
+\midrule
+UC-01 & Nurse & Monitor patient & Watch live ECG, HR and status\\
+UC-02 & Nurse & Handle alarm & See alarm cause and priority, acknowledge or silence, alarm returns if condition persists\\
+UC-03 & Physician & Configure limits & Set HR limits, sweep speed, gain, lead, within allowed ranges\\
+UC-04 & Physician & Review and report & Scroll back in history, view events, annotate, export report\\
+UC-05 & Patient & View status & See simplified display (HR, ``OK'' / ``Staff has been notified'')\\
+UC-06 & All & Log in / change role & Select role, authenticate (simulated)\\
+UC-07 & Nurse & Handle technical alarm & Electrode off or poor signal: message and guidance shown, no rhythm analysis\\
+UC-08 & Tester & Run scenario & Choose rhythm or recording and inject faults to demonstrate alarms\\
+UC-09 & Paramedic & Quick check & Open a recorded ECG, see rhythm and classification result, no configuration\\
+UC-10 & Relative & Reassurance & See the simplified status view only\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+
+
+%=====================================================================
+\section{Formal use case descriptions}\label{sec:formaluc}
+The table in Section~3 gives the overview; the following texts are the formal descriptions used for design and test derivation (one per principal use case; the remainder follow the same template).
+
+\subsection{UC-01 Monitor a patient}
+\begin{description}[noitemsep,leftmargin=2.7cm,style=nextline]
+  \item[Actor] Nurse (physician, paramedic as secondary actors).
+  \item[Goal] Keep the patient's rhythm and heart rate under continuous observation.
+  \item[Preconditions] User is logged in; a scenario or recording is selected; signal quality is GOOD.
+  \item[Trigger] Start of the monitoring session.
+  \item[Main flow] (1) The system displays the scrolling waveform, the numeric HR and the rhythm label. (2) It updates the HR at least once per second. (3) It evaluates the alarm conditions on every analysis cycle. (4) It records rhythm changes in the event log.
+  \item[Alternatives] 2a~signal quality becomes POOR: the status line flags the degraded quality and rhythm conclusions are suppressed (FR-11). 1a~the user freezes the display: see UC-04.
+  \item[Postcondition] A continuous, timestamped record of HR, rhythm and quality exists in the session log.
+  \item[Requirements] FR-01, FR-03, FR-05, FR-06, FR-11, SR-07.
+\end{description}
+
+\subsection{UC-02 Receive, acknowledge and silence an alarm}
+\begin{description}[noitemsep,leftmargin=2.7cm,style=nextline]
+  \item[Actor] Nurse.
+  \item[Goal] Become aware of the alarm, identify its cause, and stop the audio without losing the information.
+  \item[Preconditions] Monitoring is active; at least one alarm condition is true.
+  \item[Trigger] The alarm manager raises a physiological or technical alarm.
+  \item[Main flow] (1) The banner shows priority colour, priority text and cause. (2) The audio signal sounds. (3) The nurse reads the cause. (4) The nurse presses \emph{Acknowledge}: audio stops, the visual persists and the alarm stays listed. (5) The nurse addresses the cause. (6) When the condition is false for 3\,s the alarm is cleared and the event is logged with role and timestamp.
+  \item[Alternatives] 4a~the nurse presses \emph{Silence} instead: audio stops for 120\,s and returns automatically if the condition persists (FR-10, SR-02). 2a~it is a technical alarm: see UC-07.
+  \item[Postcondition] The alarm, the acknowledgement and the clearing are in the event log; no audio is left running for a cleared condition.
+  \item[Requirements] FR-07--FR-10, FR-14, SR-02, SR-09.
+\end{description}
+
+\subsection{UC-07 Handle a technical alarm}
+\begin{description}[noitemsep,leftmargin=2.7cm,style=nextline]
+  \item[Actor] Nurse.
+  \item[Goal] Restore a usable signal without drawing a clinical conclusion from invalid data.
+  \item[Preconditions] Monitoring is active.
+  \item[Trigger] Electrode-off, saturation, or quality below threshold for more than 2\,s.
+  \item[Main flow] (1) The display shows ``NO SIGNAL'' or ``POOR SIGNAL'' and raises a technical alarm. (2) Rhythm analysis is suppressed and the reason is shown. (3) The nurse checks the electrode or the simulated fault. (4) The signal returns; the alarm clears and monitoring resumes.
+  \item[Alternatives] 4a~asystole coincides with electrode-off: the system keeps the technical alarm and additionally evaluates the asystole timeout once the signal is valid, so a flat valid signal still alarms (H10).
+  \item[Postcondition] No rhythm conclusion was displayed while the signal was invalid.
+  \item[Requirements] FR-11, SR-01, SR-06, SR-11.
+\end{description}
+
+\subsection{UC-08 Run a demonstration scenario}
+\begin{description}[noitemsep,leftmargin=2.7cm,style=nextline]
+  \item[Actor] Tester or lecturer.
+  \item[Goal] Reproduce a defined clinical situation in a controlled way.
+  \item[Preconditions] Tester role selected.
+  \item[Trigger] Selection of a scenario.
+  \item[Main flow] (1) The tester selects a rhythm (normal, bradycardia, tachycardia, irregular, PVC, VF, asystole). (2) Optionally injects a fault (noise, baseline wander, electrode-off). (3) The system generates the corresponding signal. (4) The tester observes detection, classification and alarm behaviour.
+  \item[Alternatives] 3a~a PTB-XL recording is loaded instead of the generator.
+  \item[Postcondition] The scenario and its outcome are recorded in the event log with the tester role.
+  \item[Requirements] FR-01, FR-02, FR-12, FR-19.
+\end{description}
+
+%=====================================================================
+\section{Functional requirements}
+Priority: M = must, S = should, C = could. Safety relevance: yes/no.
+\begin{center}
+\small
+\begin{longtable}{@{}lp{7.6cm}ccp{1.9cm}@{}}
+\toprule
+ID & Requirement & Prio & Safety & Source\\
+\midrule
+\endhead
+FR-01 & The system shall provide a simulated ECG signal source generating at least: normal sinus rhythm, bradycardia, tachycardia, irregular rhythm, PVC, asystole and noisy/electrode-off signal; HR configurable \citep{mcsharry}. & M & yes & Lab sheet\\
+FR-02 & The system shall import recorded 12-lead ECGs from the PTB-XL database (WFDB/CSV/MAT) as the data source of the digital twin. & M & no & Lecture\\
+FR-03 & The system shall display the ECG as a continuously scrolling waveform, updated at least 10 times per second. & M & yes & Lab sheet\\
+FR-04 & The user shall be able to select sweep speed (12.5, 25, 50\,mm/s) and gain (5, 10, 20\,mm/mV); defaults 25\,mm/s and 10\,mm/mV \citep{kligfield}. & S & no & Literature\\
+FR-05 & The system shall detect QRS complexes \citep{pantompkins} and compute HR from RR intervals, updating the numeric display at least once per second. & M & yes & Lab sheet\\
+FR-06 & The system shall classify rhythm into at least: normal, bradycardia, tachycardia, irregular, PVC present, asystole. & M & yes & Lab sheet\\
+FR-07 & The system shall raise a physiological alarm when HR exceeds configured limits (defaults: low 50, high 120\,bpm). & M & yes & Literature\\
+FR-08 & The system shall raise a high-priority alarm for asystole (no QRS for more than a configured time, default 4\,s). & M & yes & Literature\\
+FR-09 & The system shall display alarm priority and cause as text and colour, and provide a simulated audible signal (message or sound). Colour must not be the only cue. & M & yes & Literature\\
+FR-10 & The user shall be able to acknowledge an alarm and silence the audible signal for a limited time (default 2\,min); the alarm is re-raised if the condition persists. & M & yes & Literature\\
+FR-11 & The system shall detect poor signal quality or electrode-off and raise a technical alarm; rhythm analysis shall be suppressed or flagged while signal quality is poor. & M & yes & Literature\\
+FR-12 & The system shall provide role-specific interfaces for physician, nurse and patient as defined in the permission table. & M & yes & Lab sheet\\
+FR-13 & The system shall provide a simulated login with role selection. & S & yes & Own\\
+FR-14 & The system shall record events (alarms, acknowledgements, configuration changes, rhythm changes) with timestamp, role and value in an event log. & M & yes & Own\\
+FR-15 & The physician shall be able to freeze the display and scroll back through at least the last 5 minutes of data. & S & no & Own\\
+FR-16 & The physician view shall display measured intervals (PR, QRS, QT) for the current beat. & C & no & Literature\\
+FR-17 & The physician shall be able to export a report (events and settings) as a file. & S & no & Own\\
+FR-18 & The system shall perform a self-test at start-up (display, alarm sound, signal source, configuration) and report failures. & S & yes & Own\\
+FR-19 & The system shall classify the current rhythm/abnormality from the analysed ECG and display the result with a confidence indicator, marked as advisory. & M & yes & Lecture\\
+FR-20 & The system shall forecast the next signal segment (at least 2\,s) and display it as a dashed continuation of the waveform. & S & no & Lecture\\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\begin{samepage}
+\section{Non-functional requirements}
+\begin{center}
+\small
+\begin{tabular}{@{}lp{9.8cm}c@{}}
+\toprule
+ID & Requirement & Prio\\
+\midrule
+NFR-01 & Alarm latency from condition detection to display shall be at most 2\,s under normal load. & M\\
+NFR-02 & The GUI shall remain responsive (no freezing longer than 1\,s) during continuous operation of at least 30\,min. & M\\
+NFR-03 & The system shall run on the latest Matlab release available at the university without additional paid toolboxes where possible. & M\\
+NFR-04 & The user interface shall be usable without training by the target role; a short in-app help shall be available. & S\\
+NFR-05 & All thresholds and timing values shall be stored in a configuration file, not hard coded. & M\\
+NFR-06 & The code shall be modular (source, processing, alarm, UI, log) with documented interfaces. & M\\
+NFR-07 & All requirements shall be traceable to tests. & M\\
+NFR-08 & The classification component shall meet documented statistical acceptance criteria (e.g.\ macro F1 on the held-out PTB-XL fold), and every training run shall be reproducible from the versioned dataset and configuration. & M\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+\pagebreak[0]
+
+\begin{samepage}
+\section{Safety requirements}\label{sec:sr}
+Each requirement below is derived from one or more hazards of the hazard analysis (companion document) and is verified by at least one test. The hazard identifiers H1--H10 refer to that analysis.
+\begin{center}
+\small
+\begin{tabular}{@{}lp{9.3cm}l@{}}
+\toprule
+ID & Requirement & Hazard\\
+\midrule
+SR-01 & If the signal source or processing stops delivering new data for more than 2\,s, the display shall show ``NO SIGNAL'' and raise a technical alarm; stale data shall never be shown as live. & H1, H4\\
+SR-02 & Alarms for asystole and VF shall have the highest priority and shall not be disabled by the user; silencing is time limited. & H1, H7\\
+SR-03 & Alarm limits shall be validated against absolute bounds (e.g.\ low HR limit 30--100, high 100--250\,bpm); invalid entries are rejected. & H5\\
+SR-04 & Alarm limit changes require physician or nurse role; patient role is strictly read-only. & H5, H6\\
+SR-05 & A watchdog shall detect stalled processing or GUI update and trigger a technical alarm. & H4\\
+SR-06 & Poor signal quality shall inhibit false rhythm conclusions and be indicated clearly. & H2, H3\\
+SR-07 & The displayed HR shall be derived from the same beat detection used for alarms, so that display and alarm cannot contradict each other. & H3\\
+SR-08 & The patient view shall not show alarm details or diagnoses, only simplified status; alarms are always presented to staff views. & H6\\
+SR-09 & All configuration changes and alarm events shall be logged and cannot be edited via the UI. & H5, H8\\
+SR-10 & A visible banner shall state that the system is a simulation. & H8\\
+SR-11 & The alarm decision (limit checks, asystole timeout, signal-quality check) shall be implemented as simple, deterministic and reviewable logic without machine learning; any optional complex classifier shall be outside the safety path and shall not suppress or delay alarms. & H1, H2\\
+SR-12 & On internal error or invalid configuration the system shall enter a defined safe state (technical alarm active, last known limits retained, user informed). & H4, H5\\
+SR-13 & Output of the AI/ML classifier or forecaster is advisory only: it shall be labelled as such, shall not suppress, delay or create an alarm, and shall be discarded when the input is outside the validated operating range (out-of-distribution or poor signal). & H1, H9\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+
+%=====================================================================
+
+%=====================================================================
+\section{Mathematical algorithms and simplifying assumptions}\label{sec:maths}
+\subsection{Mathematical strategy}
+The analysis is split into a deterministic chain and a statistical layer. The deterministic chain --- filtering, QRS detection, heart rate, rhythm rules --- is classical signal processing \citep{pantompkins}: it is reviewable, testable and forms the safety path. The statistical layer --- ECG classification and short-term forecasting --- uses supervised learning on PTB-XL \citep{ptbxl}; it is advisory and cannot influence an alarm (SR-13). The equations below are the ones to be implemented; every constant is a configuration value, not a literal in the code.
+
+\subsection{Signal synthesis}
+The generator models one beat as a sum of Gaussian waves, in the sense of the dynamical ECG model \citep{mcsharry}:
+\begin{equation}
+x(t) = \sum_{k \in \{P,Q,R,S,T\}} a_k \exp\!\left(-\frac{(t-\mu_k)^2}{2 b_k^2}\right),
+\qquad \mu_k = \mu_R + \delta_k ,
+\end{equation}
+with $a_R = 1.0$\,mV, $b_R = 0.010$\,s; the P and T waves have $a \approx 0.15$\,mV and $b \approx 0.025$\,s; Q and S are negative with $a \approx -0.1$\,mV and $b \approx 0.008$\,s. Beats repeat with period $T_{RR} = 60/\mathrm{HR}$. Noise is added as
+\begin{equation}
+n(t) = A_{bw}\sin(2\pi f_{bw} t) + A_{m}\sin(2\pi \cdot 50\,t) + w(t),
+\end{equation}
+with baseline wander $A_{bw} = 0.15$\,mV at $f_{bw} = 0.25$\,Hz, mains $A_m = 0.05$\,mV and white noise $w$ with $\sigma = 0.02$\,mV. Electrode-off is modelled as saturation to $\pm 5$\,mV or as a constant, which is what the quality detector must catch.
+
+\subsection{Pre-processing}
+A second-order Butterworth band-pass of 0.5--40\,Hz removes baseline wander and muscle noise; a 50\,Hz notch ($Q = 30$) removes mains. The Pan--Tompkins chain follows \citep{pantompkins}: derivative
+\begin{equation}
+y[n] = \tfrac{1}{8}\left(2x[n] + x[n-1] - x[n-3] - 2x[n-4]\right),
+\end{equation}
+squaring $y^2[n]$ (all values positive, slope emphasised) and moving-window integration over $N = 0.15\,f_s$ samples,
+\begin{equation}
+z[n] = \frac{1}{N}\sum_{i=0}^{N-1} y^2[n-i],
+\end{equation}
+with $f_s = 250$\,Hz.
+
+\subsection{QRS detection and heart rate}
+A peak in $z[n]$ is accepted as an R peak when it exceeds an adaptive threshold $\theta = 0.3\,\max z$ of the running window and lies outside a refractory period of 200\,ms (which caps the detectable rate at 300\,bpm). With detected R times $t_i$,
+\begin{equation}
+RR_i = t_i - t_{i-1}, \qquad \mathrm{HR} = \frac{60}{\operatorname{median}(RR_{i-7..i})}\ \text{bpm},
+\end{equation}
+so a single missed or doubled beat does not move the displayed rate. Signal quality combines a flat-line test (peak-to-peak below 0.05\,mV for 1\,s), a saturation test and the ratio of in-band to out-of-band energy; the result is one of GOOD, POOR, LEAD\_OFF.
+
+\subsection{Deterministic rhythm rules}
+\begin{center}
+\small
+\begin{tabular}{@{}lp{7.4cm}p{3.2cm}@{}}
+\toprule
+Condition & Rule (all evaluated on the last 10 beats) & Result\\
+\midrule
+Asystole & no accepted R peak for more than \texttt{asystole\_timeout} (4\,s) & high-priority alarm\\
+Ventricular fibrillation & no stable R peaks and spectral entropy above threshold & high-priority alarm\\
+Bradycardia & median HR $< 50$\,bpm & medium alarm\\
+Tachycardia & median HR $> 120$\,bpm & medium alarm\\
+Irregular rhythm & coefficient of variation $\mathrm{CV}(RR) > 0.15$ & informational\\
+Premature beat & $RR_i < 0.8\,\operatorname{median}(RR)$ and QRS $> 120$\,ms & informational\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Classification and forecasting}
+\paragraph{Features.} Per 10\,s window: RR mean, SD and CV; QRS width and amplitude; P-wave presence; band powers (0.5--4, 4--8, 8--15, 15--40\,Hz); and the normalised raw segment for the deep model.
+
+\paragraph{Model.} Two candidates are compared: a decision tree or random forest (interpretable, deterministic at inference) as the baseline, and a one-dimensional CNN or LSTM as the stronger model. Input is the PTB-XL five-superclass label set; the split uses the fold-10 holdout suggested by the dataset \citep{ptbxl}. The acceptance criterion is macro-F1 on the holdout fold, with a working target of 0.70 (NFR-08).
+
+\paragraph{Forecasting.} Short-term waveform prediction is out of scope for the first version. Forecasting is defined as predicting the next RR interval and the rhythm label over a 10\,s horizon, scored by mean absolute error on RR and by label accuracy.
+
+\paragraph{Out-of-distribution.} If the feature vector lies outside the training range (per-feature $z$-score above 3) the advisory area shows ``uncertain'' and the classification is not displayed as a label. This is the technical meaning of SR-13's discard rule.
+
+\subsection{Simplifying assumptions}
+\begin{enumerate}[noitemsep]
+  \item Single lead (lead II), 250\,Hz, 10\,s windows; multi-lead reconstruction is out of scope.
+  \item Noise is additive and modelled (baseline wander, mains, white noise, electrode-off); real motion artefacts are approximated, not reproduced.
+  \item The rhythm is stationary within one scenario, so rules can work on a 10-beat window.
+  \item PTB-XL labels are taken as ground truth; no clinical adjudication is performed.
+  \item No patient-specific calibration: one model serves all simulated patients.
+  \item Classification is restricted to the five PTB-XL superclasses; forecasting is restricted to RR and rhythm, not to the waveform.
+  \item The statistical layer is advisory and outside the safety path; its failures change information, never alarms.
+\end{enumerate}
+
+%=====================================================================
+\section{System architecture}\label{sec:arch}
+\subsection{Overview and design rationale}
+The system is a single Matlab process built as a pipeline with an explicit safety path. The design follows two rules from the lectures. First, \emph{architectural containment}: the alarm decision is taken only by simple, deterministic, reviewable code. Second, \emph{domain separation}: the AI/ML component of the digital twin (classification and forecasting) is a sibling module that reads the analysed signal and writes only to the display; it has no path to the alarm manager \citep{easa}.
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw,rounded corners,align=center,font=\scriptsize,minimum height=0.85cm,minimum width=2.0cm,fill=blue!8},
+  sup/.style={draw,dashed,rounded corners,align=center,font=\scriptsize,minimum height=0.75cm,minimum width=2.0cm,fill=orange!12},
+  a/.style={-{Stealth[length=1.8mm]}}]
+  \node[box] (src)  at (0,0)    {SignalSource};
+  \node[box] (proc) at (2.7,0)  {Processing};
+  \node[box] (rhy)  at (5.4,0)  {Rhythm\\Analysis};
+  \node[box] (alm)  at (8.1,0)  {Alarm\\Manager};
+  \node[box] (ui)   at (10.8,0) {UI};
+  \node[box,fill=green!10] (ml) at (5.4,1.7) {ML classifier /\\forecaster};
+  \node[sup] (sup) at (2.7,-1.8) {SafetySupervisor};
+  \node[sup] (cfg) at (5.4,-1.8) {Config};
+  \node[sup] (log) at (8.1,-1.8) {EventLog};
+  \draw[a] (src)--(proc);
+  \draw[a] (proc)--(rhy);
+  \draw[a] (rhy)--(alm);
+  \draw[a] (alm)--(ui);
+  \draw[a] (rhy)--(ml);
+  \draw[a] (ml)--(ui);
+  \draw[a,dashed] (sup)--(proc);
+  \draw[a,dashed] (sup)--(alm);
+  \draw[a,dashed] (cfg)--(alm);
+  \draw[a,dashed] (cfg)--(rhy);
+  \draw[a,dashed] (log)--(alm);
+\end{tikzpicture}
+\end{center}
+\noindent\small Solid arrows carry measurement data; dashed arrows carry configuration, supervision and logging. The green module is advisory only and is not on the safety path.
+
+\subsection{Modules and responsibilities}
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.6cm}p{4.7cm}p{4.0cm}c@{}}
+\toprule
+Module & Responsibility & Inputs $\rightarrow$ outputs & Safety path\\
+\midrule
+SignalSource & Generate synthetic rhythms; load PTB-XL records; inject noise and electrode-off & scenario $\rightarrow$ samples & yes (data integrity)\\
+Processing & Band-pass 0.5--40\,Hz, 50\,Hz notch, QRS detection, RR/HR, signal quality & samples $\rightarrow$ beats, HR, quality & yes\\
+RhythmAnalysis & Deterministic rhythm rules (normal, brady, tachy, irregular, PVC, asystole, VF) & beats, HR, quality $\rightarrow$ rhythm state & yes (rules only)\\
+ML classifier / forecaster & Advisory classification and 2\,s forecast of the twin & features $\rightarrow$ class, confidence, forecast & no\\
+AlarmManager & Limit checks, asystole timer, priorities, acknowledge/silence, technical alarms & HR, rhythm, quality, limits $\rightarrow$ alarm events & yes\\
+UI & Waveform, HR, status, alarm banner, role views, controls & events $\rightarrow$ commands & yes (display integrity)\\
+SafetySupervisor & Watchdog, start-up self-test, plausibility checks, safe state & heartbeats, config $\rightarrow$ fault events & yes\\
+EventLog & Append-only record of alarms, acknowledgements and configuration changes & events $\rightarrow$ log file & yes (audit)\\
+Config & Single source of thresholds, timings and defaults & file/UI $\rightarrow$ parameters & yes\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Interfaces}
+All module boundaries use plain Matlab structs with fixed field names, which keeps the modules independently testable.
+\begin{center}
+\small
+\begin{tabular}{@{}p{4.0cm}p{5.3cm}p{4.4cm}@{}}
+\toprule
+Interface & Payload & Rate / trigger\\
+\midrule
+SignalSource $\rightarrow$ Processing & \texttt{t}, \texttt{ecg} (mV), \texttt{quality} (GOOD/POOR/LEAD\_OFF) & 250\,Hz blocks\\
+Processing $\rightarrow$ RhythmAnalysis & \texttt{t\_R}, \texttt{RR}, \texttt{HR}, \texttt{quality} & per detected beat\\
+RhythmAnalysis $\rightarrow$ AlarmManager & \texttt{label}, \texttt{asystole}, \texttt{vf}, \texttt{quality} & 4\,Hz\\
+RhythmAnalysis $\rightarrow$ UI & advisory \texttt{class}, \texttt{confidence}, \texttt{forecast} & 1\,Hz\\
+AlarmManager $\rightarrow$ UI, EventLog & \texttt{id}, \texttt{priority}, \texttt{cause}, \texttt{t}, \texttt{state} & on change\\
+SafetySupervisor $\rightarrow$ all & \texttt{kind}, \texttt{t} (stall, self-test failure, invalid config) & on detection\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Configuration and data}
+All numeric values are configuration data, never hard-coded (NFR-05). The defaults are the team's working values and are validated against the absolute bounds of SR-03.
+\begin{center}
+\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Parameter & Default & Allowed range & Unit & Changed by\\
+\midrule
+\texttt{hr\_low} & 50 & 30--100 & bpm & physician\\
+\texttt{hr\_high} & 120 & 100--250 & bpm & physician\\
+\texttt{asystole\_timeout} & 4 & 2--10 & s & physician\\
+\texttt{silence\_time} & 120 & 30--300 & s & physician\\
+\texttt{sweep\_speed} & 25 & 12.5 / 25 / 50 & mm/s & user\\
+\texttt{gain} & 10 & 5 / 10 / 20 & mm/mV & user\\
+\texttt{display\_rate} & 10 & $\ge$ 10 & Hz & fixed\\
+\texttt{history\_length} & 300 & $\ge$ 300 & s & fixed\\
+\texttt{confidence\_threshold} & 0.7 & 0.5--0.95 & -- & fixed (advisory only)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The history buffer is dimensioned from the specification values: 250\,Hz $\times$ 300\,s $=$ 75{,}000 samples per lead; stored as \texttt{double} (8\,byte) this is 600\,kB per lead, 7.2\,MB for twelve leads, which is unproblematic for a desktop Matlab session. The event log stores one record per alarm, acknowledgement or configuration change with the fields \texttt{timestamp}, \texttt{type}, \texttt{source}, \texttt{value}, \texttt{role} and is append-only (SR-09).
+
+%=====================================================================
+
+\subsection{Interaction diagrams}
+\paragraph{Sequence: asystole detected and acknowledged.} The diagram shows the order of messages for the critical path; the alarm is raised by the alarm manager, never by the classifier.
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,x=1cm,y=1cm,
+  head/.style={draw,fill=blue!8,minimum width=1.9cm,minimum height=0.6cm},
+  m/.style={-{Stealth[length=1.6mm]}}]
+  \node[head] (p) at (0,0) {Processing};
+  \node[head] (r) at (3,0) {RhythmAnalysis};
+  \node[head] (a) at (6.2,0) {AlarmManager};
+  \node[head] (u) at (9.4,0) {UI};
+  \node[head] (s) at (12.4,0) {SafetySupervisor};
+  \foreach \x in {0,3,6.2,9.4,12.4} \draw[dashed,gray] (\x,-0.3)--(\x,-6.6);
+  \draw[m] (0,-1.0)-- node[above,font=\tiny]{beat list (t, RR, quality)} (3,-1.0);
+  \draw[m] (3,-2.0)-- node[above,font=\tiny]{rhythm = asystole} (6.2,-2.0);
+  \draw[m] (6.2,-3.0)-- node[above,font=\tiny]{raise(id, high, cause)} (9.4,-3.0);
+  \draw[m,dashed] (9.4,-4.0)-- node[above,font=\tiny]{acknowledge(id, role)} (6.2,-4.0);
+  \draw[m] (6.2,-5.0)-- node[above,font=\tiny]{state = ACKNOWLEDGED} (9.4,-5.0);
+  \draw[m,dashed] (12.4,-6.0)-- node[above,font=\tiny]{heartbeat / stall} (6.2,-6.0);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Collaboration: running a scenario.} Numbered links show which object talks to which, in order.
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,
+  obj/.style={draw,rounded corners,fill=blue!8,minimum width=2.3cm,minimum height=0.7cm},
+  m/.style={-{Stealth[length=1.6mm]}}]
+  \node[obj] (ui)  at (0,0)      {UI};
+  \node[obj] (src) at (5.6,1.6)  {SignalSource};
+  \node[obj] (prc) at (11.2,0)   {Processing};
+  \node[obj] (rhy) at (5.6,-1.6) {RhythmAnalysis};
+  \node[obj] (alm) at (2.8,-3.2) {AlarmManager};
+  \node[obj] (sup) at (8.4,-3.2) {SafetySupervisor};
+  \draw[m] (ui)-- node[above,font=\tiny]{1: select scenario} (src);
+  \draw[m] (src)-- node[above,font=\tiny]{2: samples} (prc);
+  \draw[m] (prc)-- node[above,font=\tiny]{3: beats} (rhy);
+  \draw[m] (rhy)-- node[left,font=\tiny]{4: rhythm} (alm);
+  \draw[m] (alm)-- node[left,font=\tiny]{5: alarm} (ui);
+  \draw[m,dashed] (sup)-- node[above,font=\tiny]{6: watchdog} (alm);
+  \draw[m,dashed] (rhy)-- node[right,font=\tiny]{7: features (ML)} (sup);
+\end{tikzpicture}
+\end{center}
+
+%=====================================================================
+\section{Behaviour}\label{sec:behaviour}
+The behaviour is specified as two small state machines. Both are implemented with explicit state variables and timeouts, not with implicit GUI callbacks, so that they can be tested headless.
+
+\subsection{Monitors and display state}
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,
+  st/.style={draw,rounded corners,minimum width=2.2cm,minimum height=0.7cm,fill=blue!8},
+  a/.style={-{Stealth[length=1.6mm]}}]
+  \node[st] (selft) at (0,0) {SELF\_TEST};
+  \node[st] (mon)   at (3.8,0) {MONITORING};
+  \node[st] (frz)   at (7.6,0) {FROZEN};
+  \node[st] (nos)   at (11.4,0) {NO\_SIGNAL};
+  \node[st] (safe)  at (5.7,-2.2) {SAFE\_STATE};
+  \draw[a] (selft)-- node[above,font=\tiny]{self-test passed} (mon);
+  \draw[a,bend left=18] (mon)-- node[above,font=\tiny]{Freeze} (frz);
+  \draw[a,bend left=18] (frz)-- node[below,font=\tiny]{unfreeze} (mon);
+  \draw[a,bend left=18] (mon)-- node[above,font=\tiny]{lead-off $>$2\,s} (nos);
+  \draw[a,bend left=18] (nos)-- node[below,font=\tiny]{signal restored} (mon);
+  \draw[a,dashed] (mon.south) to[out=-90,in=60] node[right,font=\tiny]{watchdog} (safe.north east);
+  \draw[a,dashed] (selft.south) .. controls (0,-2.2) and (3,-2.2) .. node[above,font=\tiny]{self-test failed} (safe.west);
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lp{4.4cm}p{2.9cm}p{3.6cm}@{}}
+\toprule
+State & Entry condition & Display & Alarm behaviour\\
+\midrule
+SELF\_TEST & start-up & test progress & inhibited; failure is a technical alarm\\
+MONITORING & self-test passed, signal good & live waveform, HR & active\\
+FROZEN & user pressed Freeze & frozen waveform, ``FROZEN'' marker & active (alarms keep running)\\
+NO\_SIGNAL & quality LEAD\_OFF for $>$ 2\,s & ``NO SIGNAL'', no waveform & technical alarm, rhythm analysis suppressed\\
+SAFE\_STATE & watchdog timeout or invalid configuration & error banner, last known limits & technical alarm active\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Alarm state}
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,
+  st/.style={draw,rounded corners,minimum width=2.3cm,minimum height=0.7cm,fill=blue!8},
+  a/.style={-{Stealth[length=1.6mm]}}]
+  \node[st] (inact) at (0,0)      {INACTIVE};
+  \node[st] (act)   at (3.4,0)    {ACTIVE};
+  \node[st] (ack)   at (6.8,0)    {ACKNOWLEDGED};
+  \node[st] (sil)   at (10.2,0)   {SILENCED};
+  \node[st] (clr)   at (3.4,-2.0) {CLEARED};
+  \draw[a] (inact)-- node[above,font=\tiny]{condition true} (act);
+  \draw[a] (act)-- node[above,font=\tiny]{acknowledge} (ack);
+  \draw[a] (ack)-- node[above,font=\tiny]{silence} (sil);
+  \draw[a,bend left=32] (sil.north) to node[above,font=\tiny]{timeout, condition persists} (act.north);
+  \draw[a,dashed] (act.south)-- node[left,font=\tiny]{condition false 3\,s} (clr.north);
+  \draw[a,dashed] (clr.west) .. controls (-1.4,-1) and (-1.4,0) .. node[left,font=\tiny]{new condition} (inact.west);
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.4cm}p{4.4cm}p{6.2cm}@{}}
+\toprule
+Transition & Trigger & Action\\
+\midrule
+INACTIVE $\rightarrow$ ACTIVE & condition true (limit, asystole, VF, technical) & entry in log, priority assigned, audio + visual signal\\
+ACTIVE $\rightarrow$ ACKNOWLEDGED & user presses Acknowledge & audio off, visual stays, alarm remains listed\\
+ACKNOWLEDGED $\rightarrow$ SILENCED & user presses Silence & audio off for \texttt{silence\_time}, visual stays\\
+SILENCED $\rightarrow$ ACTIVE & condition still true after timeout & audio returns automatically (FR-10, SR-02)\\
+any $\rightarrow$ CLEARED & condition false for 3\,s & entry in log, banner removed\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Timing budget}
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Quantity & Target & Requirement\\
+\midrule
+Signal to display & $\le$ 0.5\,s & NFR-01 (display part)\\
+Condition to alarm & $\le$ 2\,s & NFR-01, FR-08\\
+Stale data detection & $\le$ 2\,s & SR-01\\
+Numeric HR refresh & $\ge$ 1/s & FR-05\\
+Silence duration & 120\,s default & FR-10\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================================
+
+%=====================================================================
+\section{Real-time aspects}\label{sec:rt}
+\subsection{Hard, firm and soft real-time systems}
+A \emph{hard} real-time system misses a deadline only by failing: a late answer is a wrong answer, and the failure can be catastrophic (flight control, pacemaker output stage). A \emph{firm} system may miss occasional deadlines, but a late result has no value (a frame, a market order). A \emph{soft} system degrades gracefully: late results lose quality but remain useful (video playback, interactive animation) \citep{buttazzo}.
+
+\subsection{Classification of this system}
+The display path is \emph{soft}: a frame that arrives 60\,ms late reduces smoothness, nothing more. The alarm path is \emph{hard-like}: an asystole alarm that arrives after the 2\,s budget may arrive after the patient's last chance to be treated, so we treat the alarm deadline as a deadline in the hard sense even though the platform cannot guarantee it. This distinction drives the design: the alarm decision runs on every tick in a fixed amount of work, independent of rendering.
+
+\subsection{Why Matlab on a desktop is not a real-time platform}
+Matlab executes on a general-purpose operating system with no scheduling guarantees: the garbage collector, the window manager, antivirus scans and Matlab's own JIT can preempt a callback for tens or hundreds of milliseconds. The measured worst case on a lab PC is what matters, not the average. We therefore do not claim real-time behaviour; we bound it and detect violations.
+
+\subsection{Measures taken}
+\begin{center}
+\small
+\begin{tabular}{@{}p{4.6cm}p{8.2cm}@{}}
+\toprule
+Mechanism & Purpose\\
+\midrule
+Fixed 50\,ms timer tick & one deterministic execution period for acquisition, analysis and alarm evaluation\\
+Bounded work per tick & no unbounded loops, no dynamic allocation, no file I/O inside the loop\\
+Decoupled rendering & the GUI repaints from the latest state; a slow repaint cannot delay the alarm evaluation\\
+Watchdog (SR-05) & detects a tick that does not complete within 2\,s and raises a technical alarm\\
+Self-test at start-up (FR-18) & proves display, sound, source and configuration before monitoring starts\\
+Jitter measurement & every build logs tick latency; the 30\,min endurance test reports the maximum\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Timing budget revisited}
+The budget of Section~8.3 is a design target, not a guarantee; the difference between target and guarantee is exactly the risk that SR-01 and SR-05 address. The project reports measured worst-case tick latency in the test report, which is the honest form of a real-time claim on a soft platform.
+
+%=====================================================================
+\section{User interface design}\label{sec:ui}
+\subsection{Screen regions}
+The layout follows the monitor conventions of the domain: the waveform dominates, the numeric value is large, and the alarm banner sits at the top because that is where staff look first.
+\begin{center}
+\small
+\begin{tabular}{@{}lp{6.6cm}p{4.6cm}@{}}
+\toprule
+Region & Content & Visible to\\
+\midrule
+Banner (top) & highest active alarm: priority colour + text + cause & all\\
+Waveform (centre) & scrolling sweep, selected lead, grid & all\\
+Numeric HR & large digits, unit, rhythm label & all\\
+Status line & rhythm state, signal quality, advisory classification badge & staff, patient (simplified)\\
+Alarm list & active and recent alarms with acknowledgement state & physician, nurse\\
+Controls & Acknowledge, Silence, Freeze, Settings, Role/Login & role dependent\\
+History / events & scroll-back, event log, export & physician\\
+Settings & limits, sweep speed, gain, lead & physician; nurse within physician range\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Role views}
+\begin{itemize}[noitemsep]
+  \item \textbf{Physician:} full clinical view, all controls, history, intervals, event log, export.
+  \item \textbf{Nurse:} waveform, HR, alarm handling, silence/acknowledge, limits only inside the physician-set range.
+  \item \textbf{Paramedic:} read-only monitor view plus the advisory classification; no configuration (field use, gloves, one-handed operation).
+  \item \textbf{Patient and relative:} large HR, plain-language status, no alarm details and no controls (SR-08).
+\end{itemize}
+
+\subsection{Alarm presentation}
+Priority is never encoded by colour alone (FR-09): every alarm carries a text label and a shape/icon, and the audio pattern differs by priority. Red = high, yellow = medium, cyan/white = low and informational, following common monitor conventions. The simulation banner is permanently visible (SR-10). The advisory badge of the classifier is visually distinct from the deterministic rhythm label, so a probability is never mistaken for a diagnosis (SR-13).
+
+%=====================================================================
+\section{Traceability}\label{sec:trace}
+\begin{center}
+\small
+\begin{tabular}{@{}p{4.2cm}p{4.3cm}p{5.2cm}@{}}
+\toprule
+Requirements & Modules & Main verification\\
+\midrule
+FR-01, FR-02 & SignalSource, Config & scenario tests against reference signals\\
+FR-03, FR-04 & UI, Config & latency and rendering inspection\\
+FR-05--FR-08 & Processing, RhythmAnalysis, AlarmManager & synthetic rhythms with known beats; boundary tests on limits\\
+FR-09, FR-10 & AlarmManager, UI & alarm state-machine tests, silence timeout\\
+FR-11 & Processing, AlarmManager & fault injection: electrode-off, noise, flat line\\
+FR-12, FR-13 & UI, role model & permission matrix tests\\
+FR-14, FR-17 & EventLog & log completeness and export check\\
+FR-15, FR-16 & UI, Processing & scroll-back and interval measurement tests\\
+FR-18 & SafetySupervisor & start-up self-test with induced failures\\
+FR-19, FR-20 & ML module, UI & holdout evaluation on PTB-XL; advisory label inspection\\
+SR-01--SR-13 & cross-cutting & safety test cases derived from the hazard analysis\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================================
+\section{Verification approach}
+Each requirement has a verification method (test, inspection, analysis, demonstration). Test cases cover each rhythm in FR-01, each alarm condition, each role permission, fault injection (signal stop, electrode-off, invalid limits), and a 30\,min endurance run. A traceability matrix (requirement $\rightarrow$ test) is maintained in the repository. Detector accuracy is checked on synthetic data with known beat positions and on the PTB-XL holdout fold for the advisory classifier.
+
+%=====================================================================
+\section{Assumptions, constraints and open points}
+\begin{enumerate}[noitemsep]
+  \item The basic specification is researched by the team (lecture 5); there is no specification file to wait for. Conflicts between sources are resolved in favour of the lab sheet and the lecture.
+  \item The digital-twin analysis covers classification (must) and forecasting (should); neither is part of the safety path.
+  \item Single patient, single lead (lead II) for the first version; further leads are optional.
+  \item All numeric defaults are team values stored in \texttt{config.m} and confirmed at milestone M2.
+  \item Open: is an audible alarm required, or is a simulated visual/text indication sufficient?
+  \item Open: which rhythm classes and interactions are mandatory according to the lecture?
+\end{enumerate}
+\clearpage
+\begin{thebibliography}{99}
+\small
+\bibitem[Buttazzo(2005)]{buttazzo} Buttazzo, G.C. (2005) \emph{Soft real-time systems: predictability vs.\ efficiency}. New York: Springer.
+\bibitem[EASA(2024)]{easa} EASA (European Union Aviation Safety Agency) (2024) \emph{Concept paper: guidance for level 1 and 2 machine learning applications}. Cologne: EASA.
+\bibitem[IEC(2010)]{iec61508} IEC (2010) \emph{IEC 61508:2010 Functional safety of electrical/electronic/programmable electronic safety-related systems}, Parts 1--7. 2nd edn. Geneva: IEC.
+\bibitem[IEC(2011)]{iec60601-2-27} IEC (2011) \emph{IEC 60601-2-27:2011 Medical electrical equipment --- Part 2-27: Particular requirements for the basic safety and essential performance of electrocardiographic monitoring equipment}. 3rd edn. Geneva: IEC.
+\bibitem[IEC(2012)]{iec60601-1-8} IEC (2012) \emph{IEC 60601-1-8:2006+AMD1:2012 Medical electrical equipment --- Part 1-8: General requirements for basic safety and essential performance --- Collateral standard: general requirements, tests and guidance for alarm systems in medical electrical equipment and medical electrical systems}. 2.1 edn. Geneva: IEC.
+\bibitem[IEC(2015)]{iec62304} IEC (2015) \emph{IEC 62304:2006+AMD1:2015 Medical device software --- Software life cycle processes}. 1.1 edn. Geneva: IEC.
+\bibitem[ISO(2019)]{iso14971} ISO (2019) \emph{ISO 14971:2019 Medical devices --- Application of risk management to medical devices}. Geneva: ISO.
+\bibitem[Kligfield et al.(2007)]{kligfield} Kligfield, P., Gettes, L.S., Bailey, J.J., Childers, R., Deal, B.J., Hancock, E.W., van Herpen, G., Kors, J.A., Macfarlane, P., Mirvis, D.M., Pahlm, O., Rautaharju, P. and Wagner, G.S. (2007) `Recommendations for the standardization and interpretation of the electrocardiogram: Part I: the electrocardiogram and its technology', \emph{Circulation}, 115(10), pp.~1306--1324.
+\bibitem[McSharry et al.(2003)]{mcsharry} McSharry, P.E., Clifford, G.D., Tarassenko, L. and Smith, L.A. (2003) `A dynamical model for generating synthetic electrocardiogram signals', \emph{IEEE Transactions on Biomedical Engineering}, 50(3), pp.~289--294.
+\bibitem[Pan and Tompkins(1985)]{pantompkins} Pan, J. and Tompkins, W.J. (1985) `A real-time QRS detection algorithm', \emph{IEEE Transactions on Biomedical Engineering}, BME-32(3), pp.~230--236.
+\bibitem[Venkatesh, Raza and Kvedar(2022)]{venkatesh} Venkatesh, K.P., Raza, M.M. and Kvedar, J.C. (2022) `Health digital twins as tools for precision medicine: considerations for computation, implementation, and regulation', \emph{npj Digital Medicine}, 5, 150.
+\bibitem[Wagner et al.(2020)]{ptbxl} Wagner, P., Strodthoff, N., Bousseljot, R.-D., Kreiseler, D., Lunze, F.I., Samek, W. and Schaeffter, T. (2020) `PTB-XL, a large publicly available electrocardiography dataset', \emph{Scientific Data}, 7, 154.
+\bibitem[Washizaki(2025)]{swebok} Washizaki, H. (ed.) (2025) \emph{Guide to the Software Engineering Body of Knowledge (SWEBOK Guide), Version 4.0a}. IEEE Computer Society.
+\end{thebibliography}
+
+\end{document}

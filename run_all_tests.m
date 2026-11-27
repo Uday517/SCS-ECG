@@ -1,0 +1,17 @@
+function run_all_tests()
+%RUN_ALL_TESTS Run the skeleton checks. Must pass before every merge.
+%   There is no CI for MATLAB in this course, so this is the gate.
+
+root = fileparts(mfilename('fullpath'));
+addpath(genpath(fullfile(root, 'src')));
+addpath(fullfile(root, 'test'));
+
+tests = {@test_config, @test_generator, @test_detector, ...
+         @test_asystole, @test_pipeline};
+
+count = 0;
+for k = 1:numel(tests)
+    count = count + tests{k}();
+end
+fprintf('OK: %d checks passed.\n', count);
+end

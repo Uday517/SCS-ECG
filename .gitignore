@@ -1,0 +1,29 @@
+# --- MATLAB ---
+*.asv
+*.autosave
+*.m~
+slprj/
+codegen/
+*.slxc
+
+# --- data: never commit raw signals or recordings ---
+data/*.mat
+data/*.dat
+data/*.hea
+data/*.atr
+data/*.csv
+
+# --- LaTeX build artefacts (the PDFs ARE committed) ---
+doc/*.aux
+doc/*.log
+doc/*.out
+doc/*.toc
+doc/*.fls
+doc/*.fdb_latexmk
+doc/*.synctex.gz
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

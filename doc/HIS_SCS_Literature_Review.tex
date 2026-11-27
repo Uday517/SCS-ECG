@@ -1,0 +1,154 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs,longtable,array,enumitem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage[protrusion=true,expansion=false]{microtype}
+\usepackage[authoryear,round,sort]{natbib}
+\setlength{\emergencystretch}{1.5em}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black]{hyperref}
+
+\newcommand{\teamname}{[Team name]}
+\newcommand{\tbc}{\textbf{[TBC]}}
+
+\title{Literature Review\\[2pt]\large ECG Monitoring, Analysis and Visualization Simulator\\
+HIS -- Safety Critical Systems, Winter Semester 2026/2027}
+\author{Project team\\[4pt]Uday Kumar Reddy Ramireddy (1691328)\\ Ishika (1691740)\\ Sourabh Chittaranjan Bera (1693786)\\ Zoa Ahmed (1693773)\\ Akanksha Thakur (1691456)\\ Zahra Vora (1694374)\\ Chandana Gangadhar (1691021)\\ Areesha Sayed (1691779)\\[6pt] Supervised by Prof.\ Dr.\ Matthias F.\ Wagner}
+\date{Draft 0.1 -- \today}
+
+\begin{document}
+\maketitle
+\begin{center}\small
+\textbf{Note:} The basic specification is researched by the team (lecture 5); the resulting specification is a separate document (\emph{Design Specification}). The values quoted here come from the literature or from that specification and are not clinical recommendations.
+\end{center}
+\newpage
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Purpose and scope}
+This review covers the background needed to specify and build an ECG monitoring simulator: (i) the human cardiac cycle, (ii) the structure of the electrocardiogram, (iii) signal processing for beat detection and rhythm analysis, (iv) alarm and monitoring practice, and (v) safety standards and hazard analysis methods relevant to safety-critical software, and (vi) digital twins and AI/ML methods for ECG time-series analysis.
+
+\section{The human heart cycle (lab task 2a)}
+The heart is a four-chamber pump: two atria receive blood and two ventricles eject it. The right side pumps blood through the lungs (pulmonary circulation), the left side through the body (systemic circulation) \citep{guyton}.
+
+\paragraph{Electrical conduction.} Each beat is triggered electrically. The \emph{sinoatrial (SA) node}, the natural pacemaker in the right atrium, depolarizes spontaneously and the wave spreads across both atria. At the \emph{atrioventricular (AV) node} conduction is deliberately delayed, which lets the ventricles fill. The impulse then travels through the bundle of His, the left and right bundle branches and the Purkinje fibres, so that the ventricles depolarize rapidly and nearly simultaneously \citep{guyton}.
+
+\paragraph{Mechanical phases.} One cardiac cycle has two main phases:
+\begin{itemize}[noitemsep]
+  \item \textbf{Diastole} (relaxation and filling): the ventricles relax, the AV valves open, blood flows in; atrial contraction at the end tops up the filling.
+  \item \textbf{Systole} (contraction and ejection): ventricles contract, pressure rises, the AV valves close, then the aortic and pulmonary valves open and blood is ejected.
+\end{itemize}
+At a resting heart rate of about 75\,bpm a cycle lasts about 0.8\,s, with diastole being the longer part \citep{guyton}. A normal adult resting rate is commonly given as 60--100\,bpm; lower is bradycardia, higher is tachycardia.
+
+\paragraph{Relevance for the simulator.} The electrical activity, not the mechanical one, is what an ECG monitor measures. The simulator must therefore reproduce the electrical sequence (atrial then ventricular activity), the timing relations between them, and their disturbance (e.g.\ missing beats, early beats, irregular timing).
+
+\section{Structure of the electrocardiogram (lab task 2b)}
+\begin{samepage}
+The ECG records the potential differences on the body surface caused by the heart's electrical activity. A single normal beat produces a characteristic sequence of waves \citep{kligfield,clifford}:
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.4cm}p{6cm}p{4.6cm}@{}}
+\toprule
+Feature & Physiological meaning & Typical adult value\\
+\midrule
+P wave & Atrial depolarization & duration $<$ about 120\,ms\\
+PR interval & Start of P to start of QRS; includes AV-node delay & about 120--200\,ms\\
+QRS complex & Ventricular depolarization & about 80--120\,ms\\
+ST segment & Between depolarization and repolarization; elevation/depression is clinically important & near baseline\\
+T wave & Ventricular repolarization & follows ST segment\\
+QT interval & Start of QRS to end of T; rate dependent (corrected as QTc) & roughly $<$ 440--460\,ms (QTc)\\
+RR interval & Time between two R peaks; gives heart rate: $\text{HR}=60/\text{RR}$ & 0.6--1.0\,s\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+Atrial repolarization is hidden within the QRS complex. The R peak is the dominant, narrow feature and is therefore used for beat detection.
+
+\paragraph{Leads and display conventions.} Limb leads I, II, III (Einthoven) and the augmented leads aVR, aVL, aVF view the heart in the frontal plane; chest leads V1--V6 in the horizontal plane. Bedside monitors typically show one to three leads, usually lead II, because it shows P wave and QRS well. Standard paper speed is 25\,mm/s and gain 10\,mm/mV \citep{kligfield}. The simulator offers these as defaults.
+
+\paragraph{Common abnormalities relevant for monitoring.}
+\begin{itemize}[noitemsep]
+  \item \textbf{Bradycardia / tachycardia:} rate below / above limits.
+  \item \textbf{Premature ventricular contraction (PVC):} early, wide QRS without preceding P wave.
+  \item \textbf{Atrial fibrillation:} irregular RR intervals, no distinct P waves.
+  \item \textbf{Ventricular fibrillation (VF):} chaotic waveform, no QRS; life-threatening.
+  \item \textbf{Asystole:} no electrical activity (flat line); life-threatening.
+  \item \textbf{Artifacts:} muscle noise, baseline wander, mains interference (50\,Hz in Germany), electrode-off (flat or saturated signal).
+\end{itemize}
+
+\section{Signal processing for ECG analysis}
+Typical processing chain: band-pass filtering (roughly 0.5--40\,Hz for monitoring) to remove baseline wander and noise, optionally a mains notch, derivative and squaring to emphasise QRS slopes, moving-window integration, and an adaptive threshold for R-peak detection. This is the classical Pan--Tompkins algorithm \citep{pantompkins}, which is simple enough to implement in Matlab and a good fit for this project. Heart rate follows from RR intervals; rhythm categories can be derived from RR statistics (regularity, premature beats, long pauses) and QRS width \citep{clifford}.
+
+Public annotated recordings, in particular the MIT-BIH Arrhythmia Database on PhysioNet, allow validation of detectors against reference beat annotations \citep{moody,physionet}. For the simulator, a synthetic generator with known beat positions is sufficient for testing \citep{mcsharry}; recorded data is an optional extension.
+
+\section{Digital twins and AI/ML analysis of ECG time series}
+\paragraph{Medical digital twin.} The lab project is defined in the lecture as a \emph{Medical Digital Twin} of a medical aspect of the human body. A health digital twin is a virtual representation of a patient, generated from multimodal patient data, real-time data and physiological models \citep{venkatesh}. Four elements are characteristic: data acquisition, digital modelling, simulation and analysis. In this project the modelled aspect is the electrical activity of the heart, so the twin ingests ECG signals, maintains a model of the patient's rhythm, simulates the resulting waveform and analyses it.
+
+\paragraph{Two research questions.} The lecture names two principal questions: \emph{classification} of the ECG (which rhythm or abnormality is present) and \emph{forecasting} of the signal (what the next beats will look like). The method families discussed are classical time-series analysis (e.g.\ ARIMA), machine learning (e.g.\ decision trees), deep learning (LSTM, xLSTM, transformers), foundation models and neural operators. Deep transfer learning has been used successfully on ECG signals for classification tasks \citep{butt}.
+
+\paragraph{Data.} PTB-XL is the dataset used in the lecture: 21{,}837 clinical 12-lead ECG records of 10\,s length from 18{,}885 patients, annotated by cardiologists with machine-readable diagnostic statements organised into five superclasses and 24 subclasses \citep{ptbxl}. Its size, its mix of healthy and pathological records and its suggested train/validation/holdout splits make it suitable for training and, more importantly, for evaluating a classifier honestly. Beat-level validation can still be done on MIT-BIH \citep{moody}.
+
+\paragraph{Safety implications of the model.} A learned model is not deterministic in the sense of a reviewed state machine: its behaviour is statistical, it degrades on out-of-distribution input, and its failure mode is a functional insufficiency rather than a coding fault. The lecture's answer is architectural: domain separation with the model in a sandbox, a deterministic supervisory fallback that can override the model, statistical acceptance criteria instead of exhaustive coverage, and a dual-track ``W-model'' that verifies software and model separately \citep{easa}. The simulator consequently treats the classifier as advisory and keeps the alarm decision in deterministic code (see the safety requirements of the design specification).
+
+\section{Alarms and monitoring practice}
+Patient monitors use prioritised alarms (high, medium, low priority) with distinct audible and visual signals, and distinguish \emph{physiological} alarms (e.g.\ asystole, tachycardia) from \emph{technical} alarms (e.g.\ electrode off). Too many false alarms lead to alarm fatigue and ignored alarms, a recognised patient safety problem; designs therefore combine adjustable limits, signal-quality checks and delay or confirmation logic \citep{iec60601-1-8,iec60601-2-27}. Silencing an alarm should be temporary and the alarm must return if the condition persists.
+
+\section{Safety standards and methods}
+\begin{itemize}[noitemsep]
+  \item \textbf{ISO 14971} -- risk management for medical devices: identify hazards, estimate and evaluate risk, control it, monitor residual risk \citep{iso14971}.
+  \item \textbf{IEC 62304} -- software life-cycle processes for medical device software, including software safety classification and traceability \citep{iec62304}.
+  \item \textbf{IEC 60601-2-27} -- particular requirements for ECG monitoring equipment \citep{iec60601-2-27}.
+  \item \textbf{IEC 60601-1-8} -- general requirements and guidance for alarm systems \citep{iec60601-1-8}.
+  \item \textbf{IEC 62366-1} -- usability engineering for medical devices \citep{iec62366}.
+  \item \textbf{Hazard analysis techniques:} Preliminary Hazard Analysis, FMEA and Fault Tree Analysis as in the lectures; see also \citep{storey,leveson}.
+\end{itemize}
+These documents are used as orientation only. We use no clinical claims and the simulator is not a medical device.
+
+\section{Safety-critical systems context (from the lectures)}
+The course frames safety-critical systems (SCS) as systems that can endanger human life, health or the environment when they fail. Several lecture themes shape this project:
+\begin{itemize}[noitemsep]
+  \item \textbf{Safety is not reliability.} A system can be highly reliable and still unsafe; software usually does exactly what it was told, so most operational errors trace back to \emph{requirements}, in particular incompleteness \citep{leveson1995,leveson}.
+  \item \textbf{Complexity and intellectual manageability.} Software removes physical limits on design complexity, so discipline must be enforced through constraints on behaviour, traceable requirements and reviewable code. McCabe's cyclomatic complexity is one metric for this \citep{mccabe}.
+  \item \textbf{System safety approach.} Anticipate accidents through hazard analysis, then eliminate or control hazards and reduce consequences, judged against the notion of acceptable risk (ALARP) \citep{smith}.
+  \item \textbf{IEC 61508 and safety integrity levels.} The generic standard defines a safety lifecycle (hazard and risk analysis, safety requirements, realisation, validation) and SIL 1--4, which determine recommended techniques; for software, structured design and modularisation are highly recommended at all levels, while artificial-intelligence fault correction is not recommended at SIL 2--4 (and unrated at SIL 1) \citep{ladkin,smith}.
+  \item \textbf{Domain standards.} For biomedical software the lecture names IEC 62304, IEC 60601 and ISO 14971 \citep{iec62304,iso14971}.
+  \item \textbf{Architectural containment.} Do not rely on certifying a complex component; let a simple deterministic safety monitor own the safety function and keep complexity out of the safety path.
+  \item \textbf{Process models.} The V-Model XT, with tailoring, is a standard process framework for system development in this context, and SWEBOK defines the knowledge areas an SCS engineer must master \citep{swebok}.
+\end{itemize}
+
+\section{Conclusions for the project}
+(1) A simple, well-documented QRS detector is feasible and adequate. (2) The simulator must model both physiological and technical alarm conditions. (3) Life-threatening rhythms (asystole, VF) need the highest priority and must not be missed; false-alarm reduction must never compromise this. (4) Role-based views should reflect different information needs: full control for physicians, monitoring and acknowledgement for nurses, simplified read-only information for patients. (5) Hazard analysis must start before design so that safety requirements shape the architecture. (6) The alarm path uses simple deterministic logic wrapped by safeguards, in line with the IEC 61508 guidance and the architectural containment principle from the lectures; the digital-twin classifier is advisory, lives outside the safety path and is evaluated statistically. (7) The basic specification of the software is not handed out but must be researched by the team, which is what this review and the design specification do.
+
+%=====================================================================
+\newpage
+\begin{thebibliography}{99}
+\footnotesize\setlength{\bibsep}{1pt plus 0.2ex}
+\bibitem[Butt et al.(2021)]{butt} Butt, F.S., La Blunda, L., Wagner, M.F., Sch\"afer, J., Medina-Bulo, I. and G\'omez-Ullate, D. (2021) `Fall detection from electrocardiogram (ECG) signals and classification by deep transfer learning', \emph{Information}, 12(2), 63.
+\bibitem[Clifford, Azuaje and McSharry(2006)]{clifford} Clifford, G.D., Azuaje, F. and McSharry, P. (eds.) (2006) \emph{Advanced methods and tools for ECG data analysis}. Boston, MA: Artech House.
+\bibitem[EASA(2024)]{easa} EASA (European Union Aviation Safety Agency) (2024) \emph{Concept paper: guidance for level 1 and 2 machine learning applications}. Cologne: EASA.
+\bibitem[Goldberger et al.(2000)]{physionet} Goldberger, A.L., Amaral, L.A.N., Glass, L., Hausdorff, J.M., Ivanov, P.Ch., Mark, R.G., Mietus, J.E., Moody, G.B., Peng, C.-K. and Stanley, H.E. (2000) `PhysioBank, PhysioToolkit, and PhysioNet: components of a new research resource for complex physiologic signals', \emph{Circulation}, 101(23), pp.~e215--e220.
+\bibitem[Hall(2021)]{guyton} Hall, J.E. and Hall, M.E. (2021) \emph{Guyton and Hall textbook of medical physiology}. 14th edn. Philadelphia, PA: Elsevier.
+\bibitem[IEC(2011)]{iec60601-2-27} IEC (2011) \emph{IEC 60601-2-27:2011 Medical electrical equipment --- Part 2-27: Particular requirements for the basic safety and essential performance of electrocardiographic monitoring equipment}. 3rd edn. Geneva: IEC.
+\bibitem[IEC(2012)]{iec60601-1-8} IEC (2012) \emph{IEC 60601-1-8:2006+AMD1:2012 Medical electrical equipment --- Part 1-8: General requirements for basic safety and essential performance --- Collateral standard: general requirements, tests and guidance for alarm systems in medical electrical equipment and medical electrical systems}. 2.1 edn. Geneva: IEC.
+\bibitem[IEC(2015a)]{iec62304} IEC (2015a) \emph{IEC 62304:2006+AMD1:2015 Medical device software --- Software life cycle processes}. 1.1 edn. Geneva: IEC.
+\bibitem[IEC(2015b)]{iec62366} IEC (2015b) \emph{IEC 62366-1:2015 Medical devices --- Part 1: Application of usability engineering to medical devices}. Geneva: IEC.
+\bibitem[ISO(2019)]{iso14971} ISO (2019) \emph{ISO 14971:2019 Medical devices --- Application of risk management to medical devices}. Geneva: ISO.
+\bibitem[Kligfield et al.(2007)]{kligfield} Kligfield, P., Gettes, L.S., Bailey, J.J., Childers, R., Deal, B.J., Hancock, E.W., van Herpen, G., Kors, J.A., Macfarlane, P., Mirvis, D.M., Pahlm, O., Rautaharju, P. and Wagner, G.S. (2007) `Recommendations for the standardization and interpretation of the electrocardiogram: Part I: the electrocardiogram and its technology', \emph{Circulation}, 115(10), pp.~1306--1324.
+\bibitem[Ladkin(2008)]{ladkin} Ladkin, P.B. (2008) \emph{An overview of IEC 61508 on E/E/PE functional safety}. Bielefeld: Causalis Limited and University of Bielefeld. Available at: \url{https://causalis.com/download-files/causalis-publications/IEC61508FunctionalSafety.pdf} (Accessed: 19 November 2026).
+\bibitem[Leveson(1995)]{leveson1995} Leveson, N.G. (1995) \emph{Safeware: system safety and computers}. Reading, MA: Addison-Wesley.
+\bibitem[Leveson(2011)]{leveson} Leveson, N.G. (2011) \emph{Engineering a safer world: systems thinking applied to safety}. Cambridge, MA: MIT Press.
+\bibitem[McCabe(1976)]{mccabe} McCabe, T.J. (1976) `A complexity measure', \emph{IEEE Transactions on Software Engineering}, SE-2(4), pp.~308--320.
+\bibitem[McSharry et al.(2003)]{mcsharry} McSharry, P.E., Clifford, G.D., Tarassenko, L. and Smith, L.A. (2003) `A dynamical model for generating synthetic electrocardiogram signals', \emph{IEEE Transactions on Biomedical Engineering}, 50(3), pp.~289--294.
+\bibitem[Moody and Mark(2001)]{moody} Moody, G.B. and Mark, R.G. (2001) `The impact of the MIT-BIH arrhythmia database', \emph{IEEE Engineering in Medicine and Biology Magazine}, 20(3), pp.~45--50.
+\bibitem[Pan and Tompkins(1985)]{pantompkins} Pan, J. and Tompkins, W.J. (1985) `A real-time QRS detection algorithm', \emph{IEEE Transactions on Biomedical Engineering}, BME-32(3), pp.~230--236.
+\bibitem[Smith and Simpson(2020)]{smith} Smith, D.J. and Simpson, K.G.L. (2020) \emph{The safety critical systems handbook: a straightforward guide to functional safety: IEC 61508 (2010 edition), IEC 61511 (2015 edition) and related guidance}. 5th edn. Oxford: Butterworth-Heinemann.
+\bibitem[Storey(1996)]{storey} Storey, N. (1996) \emph{Safety-critical computer systems}. Harlow: Addison-Wesley.
+\bibitem[Venkatesh, Raza and Kvedar(2022)]{venkatesh} Venkatesh, K.P., Raza, M.M. and Kvedar, J.C. (2022) `Health digital twins as tools for precision medicine: considerations for computation, implementation, and regulation', \emph{npj Digital Medicine}, 5, 150.
+\bibitem[Wagner et al.(2020)]{ptbxl} Wagner, P., Strodthoff, N., Bousseljot, R.-D., Kreiseler, D., Lunze, F.I., Samek, W. and Schaeffter, T. (2020) `PTB-XL, a large publicly available electrocardiography dataset', \emph{Scientific Data}, 7, 154.
+\bibitem[Washizaki(2025)]{swebok} Washizaki, H. (ed.) (2025) \emph{Guide to the Software Engineering Body of Knowledge (SWEBOK Guide), Version 4.0a}. IEEE Computer Society. Available at: \url{https://www.computer.org/education/bodies-of-knowledge/software-engineering} (Accessed: 19 November 2026).
+\end{thebibliography}
+
+\end{document}

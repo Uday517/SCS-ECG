@@ -1,0 +1,96 @@
+# SCS-ECG — Medical Digital Twin of the heart's electrical activity
+
+Matlab application for the HIS *Safety Critical Systems* lab project (WS 2026/2027):
+acquires ECG signals (synthetic generator and recorded PTB-XL data), analyses them,
+and presents them as a bedside monitor with simulated displays and buttons.
+The classifier is **advisory only** and never touches the alarm path.
+
+**Deadline:** 22 January 2027, 12:00.
+
+## Quick start
+
+```matlab
+git clone <repo-url>
+cd SCS-ECG
+setup            % adds paths, checks toolbox licences
+run_all_tests    % must print "OK: 14 checks passed."
+run_demo         % generate -> detect -> rhythm -> alarm, one line of output
+run_demo(true)   % same, with a plot
+```
+
+## Requirements
+
+- **MATLAB**: the release provided by the university licence. Everyone uses the
+  **same release** — files saved in a newer release do not open in an older one.
+  Record the release you use here: `R20__`.
+- **Toolboxes**: Signal Processing (required); Statistics and Machine Learning
+  (baseline classifier); Deep Learning (optional, only for the CNN/LSTM variant).
+- `setup` fails loudly if the Signal Processing Toolbox is missing.
+
+## Layout
+
+```
+doc/        plan, literature review, design specification, safety analysis, briefing
+src/signal      ECG generator, PTB-XL import
+src/processing  filters, QRS detection, heart rate, signal quality
+src/alarm       rhythm rules, alarm state machine, supervisor (watchdog, self-test)
+src/ui          role-based interface
+src/ml          advisory classifier and forecaster
+src/config      config.m — every threshold lives here (NFR-05)
+test/           checks run by run_all_tests
+data/           download instructions only; no data in git
+```
+
+## Interfaces (do not change without updating the specification)
+
+| Producer → consumer | Payload |
+|---|---|
+| SignalSource → Processing | `t`, `ecg` [mV], `quality` (GOOD / POOR / LEAD_OFF) |
+| Processing → RhythmAnalysis | `t_R`, `RR`, `HR`, `quality`, `n` |
+| RhythmAnalysis → AlarmManager | `label`, `asystole`, `vf`, `hr`, `quality` |
+| AlarmManager → UI | event `id`, `cause`, `priority`, `t`, `kind` |
+| ML → UI | `class`, `confidence`, `forecast`, `od` (advisory only) |
+
+## Workflow
+
+1. **Branch per task**, short-lived: `feat/qrs-detector`, `fix/silence-timeout`.
+2. **Run `run_all_tests` before you push.** There is no CI for MATLAB here.
+3. **Open a pull request**; at least one person who did not write the code reviews it
+   (this is a safety requirement, not politeness — see the plan, section 7).
+4. **Commit messages** reference a requirement or issue:
+   `feat(alarm): raise asystole alarm within 2 s (FR-08)`.
+5. `main` is always runnable. If you break it, fix it the same day.
+6. **Tags at milestones**: `v0.1` (M1), `v1.0` (M2), `v1.1` (M3), `v1.2` (M4),
+   `v1.3` (M5), `v1.4` (final submission).
+
+### Never commit
+
+Binary or generated artefacts: `.mat`, `.mlx`, `.mlapp`, `.asv`, PTB-XL data,
+LaTeX aux files. Prefer `.m` over `.mlx`, and build the UI programmatically
+with `uifigure` rather than in App Designer, so that it can be reviewed in a diff.
+
+## Documents
+
+| File | Pages | Contents |
+|---|---|---|
+| `doc/HIS_SCS_Project_Plan.pdf` | 12 | scope, process, estimates, safety plan, risks, schedule, team |
+| `doc/HIS_SCS_Literature_Review.pdf` | 8 | heart cycle, ECG structure, signal processing, digital twins/AI, alarms, standards |
+| `doc/HIS_SCS_Design_Specification.pdf` | 18 | requirements, use cases, maths, architecture, UML, behaviour, real-time |
+| `doc/HIS_SCS_Safety_Analysis_and_Estimation.pdf` | 16 | hazards, SIL, FMEA/FTA/ETA, effort incl. COCOMO II |
+| `doc/HIS_SCS_Team_Briefing.pdf` | 10 | status, expectations, per-person tasks, rotation |
+
+## Team and modules
+
+| Person | Module | Directory |
+|---|---|---|
+| Saurabh | plan, coordination | `doc/` |
+| Ishika | quality, configuration, tests | `test/` |
+| Zoa | requirements | `doc/` |
+| Akanksha | safety analysis | `doc/` |
+| Chandana | signal source | `src/signal/` |
+| Zahra | signal processing | `src/processing/` |
+| Uday | alarm and supervisor | `src/alarm/` |
+| Areesha | user interface | `src/ui/` |
+
+Roles are a division of *attention*, not of responsibility: everyone must be able
+to explain the whole pipeline, the SIL argument and the estimate.

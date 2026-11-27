@@ -1,0 +1,738 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs,longtable,array,enumitem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[protrusion=true,expansion=false]{microtype}
+\usepackage[authoryear,round,sort]{natbib}
+\setlength{\emergencystretch}{1.5em}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black]{hyperref}
+
+\newcommand{\PFD}{\mathrm{PFD}}
+\newcommand{\RRF}{\mathrm{RRF}}
+
+\title{Safety Analysis and Effort Estimation\\[2pt]\large Hazard analysis, SIL determination, FMEA/FTA and project estimation\\
+ECG Monitoring, Analysis and Visualization Simulator (Medical Digital Twin)\\
+HIS -- Safety Critical Systems, Winter Semester 2026/2027}
+\author{Project team\\[4pt]Uday Kumar Reddy Ramireddy (1691328)\\ Ishika (1691740)\\ Sourabh Chittaranjan Bera (1693786)\\ Zoa Ahmed (1693773)\\ Akanksha Thakur (1691456)\\ Zahra Vora (1694374)\\ Chandana Gangadhar (1691021)\\ Areesha Sayed (1691779)\\[6pt] Supervised by Prof.\ Dr.\ Matthias F.\ Wagner}
+\date{Version 1.0 -- \today}
+
+\begin{document}
+\maketitle
+\begin{center}\small
+\textbf{Note:} This document is the analysis that belongs to the \emph{Design Specification}. Hazard severities, likelihoods and failure rates are engineering estimates for a teaching project, not measurements of a certified device. The system is not a medical device and is not deployed on patients.
+\end{center}
+\newpage
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Purpose, inputs and method}
+\subsection{Purpose}
+This document does three things that the specification deliberately leaves out:
+\begin{enumerate}[noitemsep]
+  \item it analyses the hazards of the specified system and derives the safety requirements that the specification contains;
+  \item it determines the safety integrity level (SIL) the alarm function needs, and shows by calculation that the design reaches it;
+  \item it estimates the effort needed to build the specification, from the specification itself, and compares that estimate with the work-breakdown estimate of the project plan.
+\end{enumerate}
+
+\subsection{Inputs}
+The analysis uses the \emph{Design Specification} (requirements FR-01--FR-20, NFR-01--NFR-08, SR-01--SR-13), the \emph{Project Plan} (work packages, milestones, risk table) and the IEC~61508 lifecycle \citep{iec61508}. The medical-device view follows IEC~62304 (software safety classification) and ISO~14971 (risk management) \citep{iec62304,iso14971}; the alarm behaviour follows IEC~60601-1-8 \citep{iec60601-1-8}.
+
+\subsection{Method}
+\begin{itemize}[noitemsep]
+  \item \textbf{Hazard identification:} the functional decomposition of the specification is walked through function by function, plus the interface and the human factors, in the style of a Preliminary Hazard Analysis (PHA).
+  \item \textbf{Risk assessment:} a 5$\times$5 severity--likelihood matrix ranks the hazards; the rank is mapped to a target SIL.
+  \item \textbf{SIL determination:} two independent routes are shown for the critical hazard -- the qualitative risk matrix and a quantitative Layer-of-Protection Analysis (LOPA) that computes the required risk reduction factor.
+  \item \textbf{Verification of the SIL claim:} the PFD of the designed alarm path is calculated from reliability data, and a fault tree checks the same number from the bottom up.
+  \item \textbf{Effort:} function point analysis on the specification, converted to code size and fed into COCOMO~II (Early Design), cross-checked with the empirical software equation of the lecture, PERT and the work breakdown structure.
+\end{itemize}
+
+%=====================================================================
+\section{System under analysis}
+\subsection{Boundary and operating context}
+The analysed item is the Matlab application of the specification: signal source, processing, rhythm analysis, advisory classifier, alarm manager, user interface, safety supervisor, event log and configuration. In domain terms it is an electrocardiographic monitoring device, so the particular standard IEC~60601-2-27 \citep{iec60601-2-27} defines the context even though no certification is claimed. It runs on a standard desktop computer, is fed by a synthetic generator or by recorded PTB-XL data \citep{ptbxl}, and drives a simulated display and a simulated audible alarm. There is no connection to a patient, no actuator and no network. The analysis is nevertheless performed \emph{as if} the output were used to supervise a real patient, because that is the only way the safety argument has any content.
+
+\subsection{Safety functions}
+\begin{center}
+\small
+\begin{tabular}{@{}p{1.1cm}p{6.6cm}p{5.6cm}@{}}
+\toprule
+ID & Safety function & Specified by\\
+\midrule
+SF-01 & High-priority alarm when a life-threatening rhythm (asystole, VF) is present & FR-08, SR-01, SR-02\\
+SF-02 & Never present stale or invalid data as live data & SR-01, SR-05\\
+SF-03 & Displayed heart rate and rhythm agree with the alarm decision & SR-07\\
+SF-04 & Only the permitted role can change alarm limits, and only inside absolute bounds & SR-03, SR-04\\
+SF-05 & A simulation is always recognisable as a simulation & SR-10\\
+SF-06 & Advisory AI/ML output can never suppress, delay or create an alarm & SR-13\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+SF-01 is the critical function: its failure is \emph{silent} (nothing happens on the screen), it is the one the whole product exists for, and it is the one that receives the SIL claim.
+
+%=====================================================================
+\section{Risk acceptance criteria}
+\subsection{Severity and likelihood scales}
+\begin{center}
+\small
+\begin{tabular}{@{}clp{7.4cm}@{}}
+\toprule
+Level & Severity & Meaning\\
+\midrule
+5 & Catastrophic & death of a person\\
+4 & Critical & permanent serious injury, or a life-threatening delay of treatment\\
+3 & Serious & temporary serious injury or wrong therapy\\
+2 & Minor & minor injury, inconvenience requiring action\\
+1 & Negligible & no injury, annoyance only\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{@{}clp{7.4cm}@{}}
+\toprule
+Level & Likelihood & Order of magnitude of the frequency\\
+\midrule
+E & Frequent & $>10^{-2}$ per year\\
+D & Likely & $10^{-3}$--$10^{-2}$ per year\\
+C & Possible & $10^{-4}$--$10^{-3}$ per year\\
+B & Unlikely & $10^{-5}$--$10^{-4}$ per year\\
+A & Rare & $<10^{-5}$ per year\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Risk matrix and SIL mapping}
+\begin{center}
+\small
+\begin{tabular}{@{}c|ccccc@{}}
+\toprule
+Severity $\backslash$ Likelihood & A & B & C & D & E\\
+\midrule
+5 Catastrophic & III & II & II & I & I\\
+4 Critical     & IV & III & II & II & I\\
+3 Serious      & IV & IV & III & III & II\\
+2 Minor        & IV & IV & IV & IV & III\\
+1 Negligible   & IV & IV & IV & IV & IV\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Class I is intolerable and must be reduced by design; II and III require an integrity claim; IV needs no SIL. The mapping used here is: Class I $\rightarrow$ SIL~3, Class II $\rightarrow$ SIL~2, Class III $\rightarrow$ SIL~1, Class IV $\rightarrow$ no SIL. It is a team decision, documented so that it can be reviewed.
+
+\subsection{Tolerable risk}
+For a patient already critically ill, the risk added by the monitoring device should stay well below the baseline risk of the condition. We take $1\times10^{-4}$ fatalities per patient-year attributable to device failure as tolerable, ten times the usual public criterion of $10^{-5}$, and we apply the ALARP principle \citep{smith} below that value. Section~5.3 shows what changes if the stricter $10^{-5}$ is required.
+
+%=====================================================================
+\section{Hazard identification and preliminary risk assessment}
+The hazards below were derived function by function and are the input of the safety requirements SR-01--SR-13. Likelihood refers to the hazardous situation occurring, not to the failure itself.
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.8cm}p{4.6cm}p{3.9cm}cp{1.3cm}p{1.0cm}@{}}
+\toprule
+ID & Hazard & Cause & S & Class & SIL\\
+\midrule
+H1 & Life-threatening rhythm (asystole, VF) not alarmed & Detector misses the event; alarm logic fault; alarm silenced & 5 & II & 2\\
+H2 & False alarms, alarm fatigue & Noise read as arrhythmia; limits too tight & 3 & III & 1\\
+H3 & Wrong heart rate displayed & Missed or double-counted beats; window error & 4 & II & 2\\
+H4 & Stale or frozen display shown as live & Processing or GUI stall; no staleness check & 5 & II & 2\\
+H5 & Unauthorised or invalid limit change & Missing role check; invalid input accepted & 4 & III & 1\\
+H6 & Patient or relative misinterprets the display & Too much clinical detail in the lay view & 3 & IV & --\\
+H7 & Alarm silenced and forgotten & Silence not time limited; no re-raise & 4 & II & 2\\
+H8 & Simulation mistaken for real data & Banner missing or unclear mode & 3 & III & 1\\
+H9 & Wrong or over-trusted AI/ML classification & Distribution shift; over-confident model & 4 & II & 2\\
+H10 & Asystole masked by an electrode-off alarm & Flat line classified as ``technical'' only & 5 & II & 2\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\small The highest target is SIL~2, and it is set by H1, H4 and H10 -- all of them catastrophic events whose detection depends on the same software path. That is the reason the specification concentrates the deterministic logic in the alarm manager and keeps the classifier out of it.
+
+%=====================================================================
+\section{SIL determination}
+\subsection{Qualitative route: risk matrix}
+The SIL scale and its interpretation follow the overview of IEC~61508 used in the lecture \citep{ladkin}.
+For H1 the matrix gives severity~5, likelihood~C (a life-threatening rhythm occurs in the order of $10^{-4}$--$10^{-3}$ per patient-year in a monitored population), hence Class~II and SIL~2. Raising the likelihood to D would give Class~I and SIL~3; Section~5.3 treats that case as a sensitivity.
+
+\subsection{Quantitative route: layer-of-protection analysis}
+LOPA converts the same reasoning into a required risk reduction factor $\RRF$ and a target $\PFD$.
+\begin{center}
+\small
+\begin{tabular}{@{}p{4.3cm}p{2.2cm}p{6.4cm}@{}}
+\toprule
+Quantity & Value & Basis\\
+\midrule
+Initiating event frequency $f$ & $0.1$\,yr$^{-1}$ & life-threatening arrhythmia in a monitored patient\\
+Probability of death without alarm & $0.5$ & event goes unnoticed in time\\
+Unmitigated risk $R_0 = f \cdot p$ & $5\times10^{-2}$\,yr$^{-1}$ & product\\
+Tolerable risk $R_t$ & $1\times10^{-4}$\,yr$^{-1}$ & Section 3.3\\
+Required reduction $\RRF = R_0/R_t$ & $500$ & quotient\\
+Target $\PFD = 1/\RRF$ & $2\times10^{-3}$ & SIL~2 band ($10^{-3}$--$10^{-2}$)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The result is $\PFD \le 2\times10^{-3}$, which is the SIL~2 band of IEC~61508-1 Table~2 for low-demand mode. Both routes therefore agree on \textbf{SIL~2}.
+
+\subsection{Sensitivity of the SIL}
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.8cm}p{2.6cm}p{2.6cm}p{1.9cm}@{}}
+\toprule
+Assumption changed & Target $\PFD$ & $\RRF$ & Result\\
+\midrule
+Tolerable risk $10^{-5}$ instead of $10^{-4}$ & $2\times10^{-4}$ & 5000 & SIL 3\\
+Likelihood of H1 raised to D & --- & --- & SIL 3\\
+Credit taken for staff surveillance ($\PFD = 0.1$) & $2\times10^{-2}$ & 50 & SIL 1\\
+Initiating frequency $0.01$\,yr$^{-1}$ & $2\times10^{-2}$ & 50 & SIL 1\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Two conclusions are drawn. First, the SIL is dominated by the tolerated risk and by whether human surveillance is credited, not by the software. Second, we deliberately do \emph{not} credit surveillance: an alarm that fails silently must not be compensated by assuming that somebody happens to watch the screen. We also do not claim SIL~3, because SIL~3 software requires formal methods and architectural diversity that this project cannot honestly deliver. \textbf{The claim is SIL~2, and the residual gap to SIL~3 is documented as a limitation.}
+
+\subsection{Software safety classification (IEC 62304)}
+Independently of the IEC~61508 route, IEC~62304 classifies the software by the possible consequence of its failure: a failure of the alarm path can cause death, therefore the software is \textbf{Class~C}. The two views are consistent: Class~C means the full set of software lifecycle and verification activities, which is what SIL~2 prescribes in IEC~61508-3.
+
+%=====================================================================
+\section{Quantitative analysis of the alarm function}
+\subsection{Reliability data and assumptions}
+\begin{center}
+\small
+\begin{tabular}{@{}p{1.5cm}p{6.2cm}p{2.2cm}p{4.0cm}@{}}
+\toprule
+Symbol & Meaning & Value & Basis\\
+\midrule
+$\lambda_D$ & dangerous failure rate of the alarm path per hour & $5\times10^{-6}$\,h$^{-1}$ & desktop platform with runtime, 50\% of failures dangerous (assumption)\\
+$DC$ & diagnostic coverage (watchdog, self-test, plausibility) & 0.90 & three independent checks; assumption\\
+$\lambda_{DU}$ & undetected dangerous rate $\lambda_D(1-DC)$ & $5\times10^{-7}$\,h$^{-1}$ & computed\\
+$T_1$ & proof-test interval (restart plus self-test) & 720\,h & monthly, team procedure\\
+$MTTR$ & mean time to restore & 4\,h & restart of the application\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{PFD calculation}
+For a single channel (1oo1) with diagnostic coverage and periodic proof test, the average probability of failure on demand is
+\begin{equation}
+\PFD_{avg} \;=\; \lambda_{DU}\left(\frac{T_1}{2} + MTTR\right)
+\;=\; 5\times10^{-7}\left(\frac{720}{2} + 4\right)
+\;=\; 1.82\times10^{-4}.
+\end{equation}
+This lies in the SIL~3 band ($10^{-4}$--$10^{-3}$). The arithmetic therefore shows that \emph{random hardware failure is not the limiting factor} of this design. The three sensitivities below make the point:
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.4cm}p{2.6cm}p{2.2cm}p{3.6cm}@{}}
+\toprule
+Change & $\PFD_{avg}$ & Band & Comment\\
+\midrule
+$T_1 = 720$\,h (monthly) & $1.8\times10^{-4}$ & SIL 3 & planned procedure\\
+$T_1 = 8760$\,h (yearly) & $2.2\times10^{-3}$ & SIL 2 & still meets the target\\
+$DC = 0$ (no diagnostics) & $2.2\times10^{-2}$ & SIL 1 & target missed\\
+\bottomrule
+\end{tabular}
+\end{center}
+The last row is the important one: without the watchdog and the start-up self-test the design would not reach SIL~2 at all. That is why SR-05 and FR-18 are safety requirements and not convenience features.
+
+\subsection{Fault tree analysis}
+The top event is \emph{``a life-threatening rhythm is present and no high-priority alarm is raised within 4\,s''}. The tree is a single OR gate over six basic events, because the architecture is deliberately a single channel: redundancy inside one Matlab process would be an illusion.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,
+  top/.style={draw,thick,rounded corners,align=center,minimum height=0.9cm,text width=7.4cm,fill=red!8},
+  ev/.style={draw,rounded corners,align=center,minimum height=1.35cm,text width=1.95cm,fill=blue!7},
+  a/.style={thick}]
+  \node[top] (t) at (6.25,0) {T: life-threatening rhythm present, no high-priority alarm within 4\,s};
+  \draw (t.south)--(6.25,-1.0);
+  \draw[a] (0.95,-1.0)--(11.55,-1.0);
+  \node[draw,fill=white,minimum width=1.0cm,minimum height=0.45cm] at (6.25,-1.0) {$\geq 1$};
+  \foreach \x in {0.95,3.07,5.19,7.31,9.43,11.55} \draw (\x,-1.0)--(\x,-1.7);
+  \node[ev] (b1) at (0.95,-2.45) {B1\\detection logic misses the event};
+  \node[ev] (b2) at (3.07,-2.45) {B2\\alarm decision fails};
+  \node[ev] (b3) at (5.19,-2.45) {B3\\audio output fails};
+  \node[ev] (b4) at (7.31,-2.45) {B4\\display frozen, watchdog blind};
+  \node[ev] (b5) at (9.43,-2.45) {B5\\silence not re-raised};
+  \node[ev] (b6) at (11.55,-2.45) {B6\\electrode-off masks asystole};
+\end{tikzpicture}
+\end{center}
+
+The Boolean expression of the top event is
+\begin{equation}
+T = B_1 \lor B_2 \lor B_3 \lor B_4 \lor B_5 \lor B_6 ,
+\end{equation}
+and all six minimal cut sets are of order one. They are accepted as single points of failure because each is addressed by a specific measure rather than by redundancy; the FMEA in Section~7 shows the measure for each.
+
+\subsection{Top-event probability and comparison with the target}
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.9cm}p{6.6cm}p{2.3cm}p{2.4cm}@{}}
+\toprule
+Event & Description & $P$ (per demand) & Share\\
+\midrule
+B1 & Detection logic misses asystole/VF & $5.0\times10^{-4}$ & 36\,\%\\
+B2 & Alarm decision (limit, timeout) fails & $2.0\times10^{-4}$ & 14\,\%\\
+B3 & Audio output fails and visual cue missed & $3.0\times10^{-4}$ & 21\,\%\\
+B4 & Display frozen and watchdog does not detect it & $1.0\times10^{-4}$ & 7\,\%\\
+B5 & Alarm silenced and not re-raised & $2.0\times10^{-4}$ & 14\,\%\\
+B6 & Electrode-off alarm masks asystole & $1.0\times10^{-4}$ & 7\,\%\\
+\midrule
+\multicolumn{2}{@{}l}{Sum, rare-event approximation} & $1.40\times10^{-3}$ & \\
+\multicolumn{2}{@{}l}{Exact OR: $1-\prod_i(1-P_i)$} & $1.3999\times10^{-3}$ & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Against the target $\PFD \le 2\times10^{-3}$ the top event reaches $1.4\times10^{-3}$, a margin of 30\,\%. The margin is thin, which is intentional in the argument: it is the reason the design cannot simply drop one of the six measures.
+
+\subsection{Sensitivity of the fault tree}
+\begin{center}
+\small
+\begin{tabular}{@{}p{7.0cm}p{2.6cm}p{3.6cm}@{}}
+\toprule
+Change & $P(T)$ & Verdict\\
+\midrule
+As specified & $1.40\times10^{-3}$ & meets the target\\
+B1 doubles (weaker detector tuning) & $1.90\times10^{-3}$ & meets, no margin left\\
+Silence re-raise removed (B5 $=10^{-3}$) & $2.20\times10^{-3}$ & target missed\\
+Start-up self-test removed (B3 $=10^{-3}$) & $2.10\times10^{-3}$ & target missed\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The sensitivity confirms where the engineering effort belongs: detector validation and the two human-facing mechanisms (silence re-raise, self-test) carry the argument, not the hardware.
+
+\subsection{Systematic failures and the software SIL}
+The arithmetic above models random failure. For software, systematic failures dominate and cannot be assigned a failure rate. IEC~61508-3 therefore replaces the probabilistic argument by a set of required techniques, and the SIL of the software element is inherited from the system SIL. The table below lists the SIL~2 techniques and how this project implements them.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.4cm}p{1.6cm}p{6.4cm}@{}}
+\toprule
+Technique (IEC 61508-3) & At SIL 2 & Implementation in this project\\
+\midrule
+Structured design, modular approach & HR & nine modules with fixed interfaces (Spec.\ §7)\\
+Design and code review & HR & peer review of every module, checklist-based\\
+Semi-formal methods & R & UML use-case, state and sequence diagrams\\
+Static analysis & R & Matlab Code Analyzer, no warnings in the release build\\
+Boundary value and equivalence-class testing & HR & limit values of every configurable parameter; rhythm classes\\
+Decision/condition coverage & R & unit tests on the alarm and rhythm logic\\
+Fault detection and diagnosis & R & watchdog, start-up self-test, plausibility checks\\
+Graceful degradation & R & defined safe state (SR-12)\\
+Artificial-intelligence fault correction & NR & excluded from the alarm path (SR-11)\\
+Cyclomatic complexity (McCabe) & -- & target $\le 10$ per function \citep{mccabe}, checked in review\\
+Dynamic reconfiguration & NR & not used\\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small HR = highly recommended, R = recommended, NR = not recommended (levels taken from the IEC~61508-3 tables).
+\begin{center}
+\end{center}
+
+%=====================================================================
+\section{FMEA of the main functions}
+Severity (S), occurrence (O) and detection (D) are scored 1--10; the risk priority number is $\mathrm{RPN}=S\cdot O\cdot D$. RPN$'$ is the value after the listed measure.
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.6cm}p{6.0cm}cccc@{}}
+\toprule
+Function & Failure mode and effect & S & O & D & RPN\\
+\midrule
+SignalSource & Wrong rhythm generated for the selected scenario & 4 & 2 & 3 & 24\\
+SignalSource & Corrupt or truncated imported record & 3 & 3 & 2 & 18\\
+Processing & Notch filter removes QRS energy, beats missed & 4 & 2 & 4 & 32\\
+Processing & QRS detector misses low-amplitude beats & 5 & 4 & 5 & 100\\
+Processing & Double counting of one QRS & 4 & 4 & 5 & 80\\
+Processing & HR window error (division, empty buffer) & 4 & 2 & 3 & 24\\
+Rhythm rules & Asystole not flagged & 5 & 3 & 4 & 60\\
+ML module & Wrong class shown with high confidence & 4 & 5 & 6 & 120\\
+AlarmManager & No alarm on limit violation & 5 & 3 & 4 & 60\\
+AlarmManager & Silence not re-raised & 4 & 3 & 6 & 72\\
+UI & Frozen frame shown as live & 5 & 3 & 5 & 75\\
+UI & Audio signal inaudible & 4 & 3 & 7 & 84\\
+Config & Invalid limits accepted & 4 & 2 & 3 & 24\\
+Role model & Patient changes limits & 4 & 2 & 4 & 32\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The four highest RPNs and their measures:
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.4cm}p{7.2cm}p{1.4cm}@{}}
+\toprule
+Item (RPN) & Measure & RPN$'$\\
+\midrule
+ML wrong class (120) & advisory label, confidence, out-of-distribution gating, no path to alarms (SR-13) & 48\\
+QRS missed (100) & detector validation on PTB-XL and synthetic beats with known positions; quality gating & 60\\
+Audio inaudible (84) & start-up self-test of the sound, visual redundancy, text always present (FR-09, FR-18) & 24\\
+Double counting (80) & refractory period, RR plausibility, test on annotated records & 40\\
+Frozen frame (75) & watchdog and staleness timer (SR-01, SR-05) & 30\\
+Silence not re-raised (72) & time-limited silence with automatic re-raise (FR-10, SR-02) & 24\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================================
+\section{Traceability from hazards to requirements and tests}
+\begin{center}
+\small
+\begin{tabular}{@{}p{1.3cm}p{3.3cm}p{5.1cm}p{3.6cm}@{}}
+\toprule
+Hazard & Safety requirement & Verification & Result expected\\
+\midrule
+H1 & SR-01, SR-02, SR-11 & inject asystole and VF; silence then wait & high-priority alarm, re-raise after 120\,s\\
+H2 & SR-06, FR-11 & noise and artifact scenarios & no rhythm conclusion on poor signal\\
+H3 & SR-07, SR-06 & annotated beats, quality injection & displayed HR equals alarm source\\
+H4 & SR-01, SR-05 & freeze the update loop & ``NO SIGNAL'' within 2\,s\\
+H5 & SR-03, SR-04, SR-09 & boundary values, role matrix & invalid input rejected, event logged\\
+H6 & SR-08 & inspect patient view & no diagnosis, no alarm details\\
+H7 & SR-02, FR-10 & silence timeout & audio returns automatically\\
+H8 & SR-10 & inspect every screen & banner always visible\\
+H9 & SR-13 & out-of-distribution input & advisory marked, no alarm influence\\
+H10 & SR-06, SR-11 & electrode-off during asystole & technical alarm plus explicit asystole check\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================================
+\section{Effort estimation from the specification}
+\subsection{Method}
+The specification is the only stable input for an estimate, so the estimate is derived from it directly with function point analysis (FPA) \citep{swebok}. Each data function (internal or external file) and each transaction (input, output, inquiry) is counted; the unadjusted count is adjusted for the 14 general system characteristics; the result is converted to effort with a productivity assumption stated openly.
+
+\subsection{Function point count}
+\begin{center}
+\small
+\begin{tabular}{@{}p{1.5cm}p{6.8cm}p{1.2cm}p{1.4cm}p{1.4cm}@{}}
+\toprule
+Type & Items counted in the specification & Count & Weight & Points\\
+\midrule
+ILF & configuration store, event log, signal history, model artefacts & 4 & 10 & 40\\
+EIF & PTB-XL record files & 1 & 7 & 7\\
+EI & select scenario, load record, set limits, set display, acknowledge, silence, login, freeze/scroll, export, inject fault, self-test & 11 & 4 & 44\\
+EO & waveform, HR, rhythm status, alarm banner, classification, forecast, event view, report file, self-test result & 9 & 5 & 45\\
+EQ & history query, event filter & 2 & 4 & 8\\
+\midrule
+\multicolumn{4}{@{}l}{Unadjusted function points (UFP)} & 144\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{8.4cm}p{2.4cm}@{}}
+\toprule
+General system characteristics (0--5 each) & Sum\\
+\midrule
+data communication 2, performance 3, heavily used configuration 3, transaction rate 2, online data entry 3, end-user efficiency 3, online update 3, complex processing 3, reusability 2, installation ease 1, operational ease 2, facilitate change 3, distributed processing 0, multiple sites 0 & 30\\
+\midrule
+Value adjustment factor $VAF = 0.65 + 0.01\sum = 0.95$ & \\
+Adjusted function points $AFP = 144 \times 0.95$ & 136.8 $\approx$ 137\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{From function points to hours}
+For a small Matlab application with heavy library reuse but a safety process (reviews, tests, traceability), 3.5\,h per adjusted function point is the planning value; it is to be recalibrated after the first increment. The estimate is
+\[
+E = AFP \times 3.5 = 137 \times 3.5 = 479.5\ \text{h} \approx 480\ \text{h}.
+\]
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{4.4cm}p{2.2cm}p{5.6cm}@{}}
+\toprule
+Productivity assumption & Effort & Interpretation\\
+\midrule
+2.5\,h/AFP & 343\,h & optimistic; only with very high reuse\\
+3.5\,h/AFP & 480\,h & planning value\\
+5.0\,h/AFP & 685\,h & pessimistic; would require a scope cut\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Cross-check with code size and the empirical model}
+At roughly 25 lines of Matlab per function point the specification implies about $137\times25\approx3{,}400$ LOC (3.4\,KLOC). The empirical software equation of the lecture,
+\begin{equation}
+E = \left(\frac{LOC \cdot B^{0.333}}{P}\right)^{3}\frac{1}{t^{4}},
+\end{equation}
+with $B=0.16$, $P=2000$ (real-time embedded) and $t=0.2$ years (ten weeks) gives
+\[
+E = \left(\frac{3400 \cdot 0.5429}{2000}\right)^{3}\frac{1}{0.2^{4}}
+= (0.923)^{3}\cdot\frac{1}{0.0016}
+\approx 491\ \text{person-years}.
+\]
+That is off by three orders of magnitude and the model is rejected for this project: it was calibrated on systems of 5--100\,KLOC with efforts in person-years, and our effort is 480\,h $\approx 0.25$ person-years. The calculation is nevertheless reported, because applying a model outside its domain and saying so is part of the engineering judgement.
+
+
+\subsection{COCOMO II based on the function points}
+COCOMO~II is applied in its \emph{Early Design} form \citep{boehm}, which takes its size from the function-point count through a language-dependent backfiring ratio. For Matlab with heavy toolbox reuse we use 25\,LOC per function point, i.e.\ $137 \times 25 \approx 3.4$\,KSLOC.
+
+\paragraph{Scale factors.} They enter the exponent $B = 0.91 + 0.01\sum SF$.
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.6cm}p{4.6cm}p{1.6cm}p{1.4cm}@{}}
+\toprule
+Scale factor & Rating and justification & Value & \\
+\midrule
+PREC precedentedness & Low: new domain (ECG, safety) for the team & 4.96 & \\
+FLEX development flexibility & High: IEC~61508 and the lab sheet constrain the process & 2.48 & \\
+RESL architecture / risk resolution & Nominal: hazard analysis and technical spikes planned & 3.72 & \\
+TEAM team cohesion & Nominal: eight students, shared repository, weekly sync & 3.72 & \\
+PMAT process maturity & Low: tailored V-Model XT, no CMMI assessment & 4.96 & \\
+\midrule
+\multicolumn{2}{@{}l}{Sum of scale factors} & 19.84 & \\
+\multicolumn{2}{@{}l}{Exponent $B = 0.91 + 0.01 \times 19.84$} & 1.108 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Effort multipliers.} Seven Early Design multipliers, each rated against the project:
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.8cm}p{4.4cm}p{1.3cm}p{1.3cm}@{}}
+\toprule
+Multiplier & Rating and justification & Value & \\
+\midrule
+RCPX product reliability and complexity & High: safety-critical, moderate algorithmic complexity & 1.19 & \\
+RUSE reuse & Low: little deliberate reuse beyond toolboxes & 1.00 & \\
+PDIF platform difficulty & Nominal: single Matlab platform, university PCs & 1.00 & \\
+PERS personnel capability & Low: students, part-time, first safety project & 1.19 & \\
+PREX personnel experience & Low: no prior ECG or safety-critical experience & 1.13 & \\
+FCIL facilities & Nominal: standard labs, Matlab licences & 1.00 & \\
+SCED schedule constraint & High: hard deadline of ten weeks & 0.94 & \\
+\midrule
+\multicolumn{2}{@{}l}{Product $\prod EM$} & 1.50 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Result.}
+\begin{equation}
+PM = A \cdot Size^{B} \cdot \prod EM
+   = 2.94 \times 3.425^{1.108} \times 1.50
+   \approx 17.3\ \text{person-months}
+   \approx 2{,}630\ \text{h}
+\end{equation}
+using the COCOMO~II convention of 152\,h per person-month. The schedule equation gives
+\begin{equation}
+TDEV = 3.67 \cdot PM^{\,0.28 + 0.2(B-0.91)}
+     = 3.67 \times 17.3^{0.320}
+     \approx 9.1\ \text{calendar months}.
+\end{equation}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.6cm}p{2.4cm}p{2.6cm}p{3.4cm}@{}}
+\toprule
+Assumption & Size & Effort & Comment\\
+\midrule
+15\,LOC/FP (high toolbox reuse) & 2.1\,KSLOC & 9.8\,PM $\approx$ 1{,}490\,h & lower bound\\
+25\,LOC/FP (planning value) & 3.4\,KSLOC & 17.3\,PM $\approx$ 2{,}630\,h & base case\\
+30\,LOC/FP (little reuse) & 4.1\,KSLOC & 21.2\,PM $\approx$ 3{,}220\,h & upper bound\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Interpretation and tailoring.} COCOMO~II predicts 2{,}600\,h where our plan holds 470\,h, a factor of about 5.6. The difference is explained, not argued away:
+\begin{itemize}[noitemsep]
+  \item \textbf{scope:} COCOMO is calibrated on industrial products with full lifecycle evidence; our product is a teaching prototype with the Must and Should features and no certification dossier;
+  \item \textbf{reuse:} filtering, plotting, GUI widgets, optimisation and training algorithms come from Matlab toolboxes; COCOMO counts the resulting functionality as newly developed code;
+  \item \textbf{person-months:} COCOMO's effort is full-time equivalent; eight students at 6\,h/week are about 1.2 FTE, so the calendar outcome is not comparable either;
+  \item \textbf{quality level:} the model assumes industrial documentation, reviews and test coverage, which a ten-week course project cannot reach in full.
+\end{itemize}
+COCOMO is therefore used as an \emph{upper bound and risk indicator}, not as the plan: it quantifies the effort a commercial delivery of the same specification would need and supports risk R2 (effort underestimated). If the same scope were delivered as a product, 2{,}600\,h is the realistic order of magnitude.
+
+\subsection{Three-point estimate and reconciliation}
+The three-point estimate of the plan gives $E=(O+4M+P)/6=(300+4\cdot370+480)/6=377$\,h with $\sigma=(480-300)/6=30$\,h, i.e.\ 407\,h at 68\,\% and 437\,h at 95\,\% confidence.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.6cm}p{2.2cm}p{2.6cm}p{3.2cm}@{}}
+\toprule
+Estimate & Value & Basis & Comment\\
+\midrule
+Work breakdown (WP1--WP12) & 370\,h & task level, bottom-up & base plan\\
+Three-point (PERT) & 377\,h & $O/M/P$ judgement & agrees within 2\,\%\\
+Function points & 480\,h & specification, top-down & 30\,\% above the base\\
+Plan with contingency & 470\,h & $370 \times 1.15 \times 1.10$ & equals the FP estimate\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The three views are consistent once contingency is included: the bottom-up estimate describes the work, the top-down estimate describes the risk. The team's capacity is $8 \times 6\,\text{h/week} \times 10\,\text{weeks} = 480$\,h, which matches the plan with contingency but leaves no slack; the difference between the base estimate and the capacity is therefore the contingency, not padding.
+
+\subsection{Allocation to work packages and roles}
+\begin{center}
+\small
+\begin{tabular}{@{}p{1.1cm}p{5.4cm}p{1.5cm}p{3.4cm}p{1.9cm}@{}}
+\toprule
+WP & Work package & Hours & Owner (role) & Weeks\\
+\midrule
+WP1 & Planning, literature, specification & 20 & PM / requirements & 1\\
+WP2 & Requirements and use cases & 30 & requirements & 2--3\\
+WP3 & Hazard analysis and safety requirements & 30 & safety & 2--3\\
+WP4 & Architecture and UI design & 35 & UI / PM & 3--4\\
+WP5 & Signal source (generator, import) & 25 & signal source & 4\\
+WP6 & Signal processing (filter, QRS, HR) & 40 & signal processing & 4--6\\
+WP7 & Rhythm analysis and alarm logic & 35 & alarm \& supervisor & 6--7\\
+WP8 & GUI implementation & 50 & UI & 5--8\\
+WP9 & Role-based views & 20 & UI & 8\\
+WP10 & Verification and testing & 40 & quality \& config & 8--10\\
+WP11 & Documentation and final report & 25 & all & 9--10\\
+WP12 & Integration, reviews, management & 20 & PM & 1--10\\
+\midrule
+\multicolumn{2}{@{}l}{Total} & 370 & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================================
+\section{Conclusions}
+\begin{enumerate}[noitemsep]
+  \item The hazard analysis identifies ten hazards; three of them are catastrophic and all three depend on the alarm path. The specification's safety requirements SR-01--SR-13 are traced to them.
+  \item Two independent routes -- the risk matrix and LOPA -- require \textbf{SIL~2} for the alarm function at a tolerable risk of $10^{-4}$ per patient-year. SIL~3 would be required at $10^{-5}$; it is out of reach for this project and is documented as a limitation instead of being claimed.
+  \item The designed path reaches $\PFD = 1.8\times10^{-4}$ for random hardware failure, but the fault tree, which includes systematic contributions, gives $1.4\times10^{-3}$ against a target of $2\times10^{-3}$: a 30\,\% margin. Without the watchdog, the self-test and the silence re-raise the target is missed, which is why those are safety requirements.
+  \item The specification implies 137 adjusted function points and about 480 hours at 3.5\,h/AFP. This agrees with the plan with contingency (470\,h) and with the team capacity (480\,h); the bottom-up base of 370\,h is the work, the difference is the risk.
+  \item The empirical software equation is applied, gives 491 person-years and is rejected as out of domain -- reported rather than hidden.
+  \item COCOMO~II, fed from the same function-point count, gives 17.3 person-months (about 2{,}600\,h), 5.6 times our plan. It is kept as the industrial upper bound and as evidence for the top effort risk; the difference is attributed to scope, toolbox reuse, full-time-equivalent staffing and documentation depth, not ignored.
+\end{enumerate}
+
+%=====================================================================
+
+%=====================================================================
+\clearpage
+\appendix
+\section{Hazard analysis methods}\label{app:methods}
+The project applies four classical methods, chosen for what each can and cannot see \citep{leveson1995}. The results are in Sections~4--8; this annex records the method and the reasoning behind the choice, as the exercise requires.
+
+\subsection{Overview of the methods}
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.9cm}p{1.6cm}p{4.6cm}p{3.6cm}@{}}
+\toprule
+Method & Direction & What it finds & Output here\\
+\midrule
+Checklists & any & omissions against known practice & review checklist\\
+PHA & inductive & hazards and their severity, early, before design & Table in Section~4\\
+FMEA / FMECA & inductive & effect of each component failure, criticality & Section~7\\
+FTA & deductive & combinations of basic events that cause one top event & Section~6.3\\
+ETA & inductive & sequences from one initiating event to outcomes & Section~A.5\\
+HAZOP & inductive & deviations of process parameters & not applied (no continuous process)\\
+STPA & systemic & unsafe control actions, not component failures & named as future work\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent FMEA looks forward from a component and answers ``what happens if this fails?''; FTA looks backward from a hazard and answers ``which combinations can cause it?''. That is why H1 is analysed with FTA (many contributing causes) and the modules with FMEA (many failure modes).
+
+\subsection{Fault tree analysis in detail}
+The method follows the NASA Fault Tree Handbook \citep{stamatelatos}.
+
+\paragraph{Construction.} (1)~Define the system boundary and the top event precisely --- here ``life-threatening rhythm present, no high-priority alarm within 4\,s''. (2)~State the initial conditions (monitoring active, self-test passed, staff present). (3)~Decompose deductively through gates until primary events are reached; every gate must be justified by the design, not by intuition. (4)~Check for completeness: an OR gate needs at least every identifiable input; an AND gate needs only the inputs that are truly necessary together.
+
+\paragraph{Qualitative analysis.} The tree is reduced to \emph{minimal cut sets} --- the smallest combinations of basic events that produce the top event. Order-1 cut sets are single points of failure. In Section~6.3 all six cut sets are order one: the architecture is deliberately single-channel, so redundancy is replaced by measures that make each basic event improbable.
+
+\paragraph{Quantitative analysis.} With independent basic events of probability $P_i$, the rare-event approximation is $P(T) \approx \sum_i P_i$ and the exact value for an OR gate is $1 - \prod_i (1-P_i)$. Both are reported (Section~6.4) because the approximation is only valid while the $P_i$ are small.
+
+\paragraph{Limitations.} FTA cannot find hazards it was not given (the top event must come from PHA, FMEA or operation), does not represent state transitions, does not make common-cause failure visible, and cannot follow fault propagation. On US space programmes, 35\,\% of in-flight malfunctions had not been identified by FTA and FMEA at all. We therefore do not treat the six cut sets as a complete list of ways the alarm can fail.
+
+\subsection{Structure of a software FMEA}
+A hardware FMEA asks which component fails; a software FMEA asks which \emph{function} is wrong and in which way. The failure modes are therefore behavioural: no output, late output, wrong value, out-of-range value, stuck state, and interface mismatch. The worksheet columns are: item, function, failure mode, cause, local effect, system effect, detection, severity, occurrence, detection rating, RPN, measure.
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.7cm}p{3.3cm}p{3.6cm}p{3.4cm}@{}}
+\toprule
+Software item & Failure mode & Local effect & System effect\\
+\midrule
+QRS detector & missed detection & no beat pushed & HR too low; asystole false alarm\\
+QRS detector & double detection & two beats per QRS & HR doubled\\
+HR window & stale window & old RR used & wrong rate displayed\\
+Rhythm rules & rule shadowed by earlier rule & no label & wrong rhythm, no alarm\\
+ML classifier & wrong class, high confidence & misleading badge & over-trust (H9)\\
+Alarm manager & condition evaluated after clear & alarm dropped & missed alarm (H1)\\
+Silence timer & timer not restarted & stale silence & alarm never re-raised (H7)\\
+UI & render loop starves analysis & late frame & stale display (H4)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Process FMEA}
+The development process is itself a system that can fail. A process FMEA scores the steps that create safety evidence.
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.1cm}p{3.4cm}p{3.3cm}p{3.3cm}@{}}
+\toprule
+Process step & Failure mode & Effect & Detection / measure\\
+\midrule
+Hazard identification & a hazard is not imagined & incomplete safety requirements & checklist, PHA review by a non-author\\
+Requirements & requirement ambiguous & wrong implementation, untestable & review, formal use-case text, traceability\\
+Design review & review is a rubber stamp & design fault survives & reviewer who did not write it; findings logged\\
+Coding & threshold hard-coded & behaviour diverges from spec & code review, \texttt{Config} rule, static analysis\\
+Unit testing & tests mirror the code & bug confirmed, not found & tests derived from requirements, boundary values\\
+Integration & interface mismatch late & schedule loss, rework & interfaces frozen in design; weekly build\\
+Configuration & wrong version demonstrated & evidence does not match release & tags, single source of truth\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Event tree analysis}
+ETA starts from one initiating event and follows the barriers in order; each branch is a conditional probability \citep{leveson1995}.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,x=1cm,y=1cm,
+  ev/.style={draw,rounded corners,minimum width=2.9cm,minimum height=0.7cm,fill=blue!8},
+  br/.style={-{Stealth[length=1.4mm]}}]
+  \node[ev] (i) at (0,0) {asystole occurs};
+  \node[ev] (d) at (4.4,1.2) {alarm delivered};
+  \node[ev] (n) at (4.4,-1.2) {no alarm};
+  \node[ev] (r) at (8.8,1.9) {staff respond};
+  \node[ev] (x) at (8.8,0.5) {no response};
+  \draw[br] (i)-- node[above,font=\tiny]{0.9986} (d);
+  \draw[br] (i)-- node[below,font=\tiny]{0.0014} (n);
+  \draw[br] (d)-- node[above,font=\tiny]{0.90} (r);
+  \draw[br] (d)-- node[below,font=\tiny]{0.10} (x);
+\end{tikzpicture}
+\end{center}
+
+\noindent With a treatment effectiveness of 0.95, the outcomes are:
+\begin{center}
+\small
+\begin{tabular}{@{}p{4.6cm}p{2.6cm}p{4.6cm}@{}}
+\toprule
+Sequence & Probability & Interpretation\\
+\midrule
+alarm $\to$ response $\to$ treatment & $0.854$ & harm avoided\\
+alarm $\to$ no response & $0.100$ & harm possible (dominant)\\
+no alarm & $0.0014$ & harm possible (device contribution)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The result is deliberately uncomfortable: the device contributes about $0.14\,\%$ to the failure probability, while the human and clinical factors contribute two orders of magnitude more. No SIL for the alarm can change that. What the device can do is avoid making it worse --- false alarms that erode response (H2), alarms that cannot be heard (B3), and silences that are never re-raised (H7). That is exactly the set of requirements SR-02, SR-09 and FR-09/SR-13.
+
+%=====================================================================
+\begin{thebibliography}{99}
+\small
+\bibitem[Boehm et al.(2000)]{boehm} Boehm, B., Abts, C., Brown, A.W., Chulani, S., Clark, B.K., Horowitz, E., Madachy, R., Reifer, D. and Steece, B. (2000) \emph{Software cost estimation with COCOMO II}. Upper Saddle River, NJ: Prentice Hall.
+\bibitem[IEC(2010)]{iec61508} IEC (2010) \emph{IEC 61508:2010 Functional safety of electrical/electronic/programmable electronic safety-related systems}, Parts 1--7. 2nd edn. Geneva: IEC.
+\bibitem[IEC(2011)]{iec60601-2-27} IEC (2011) \emph{IEC 60601-2-27:2011 Medical electrical equipment --- Part 2-27: Particular requirements for the basic safety and essential performance of electrocardiographic monitoring equipment}. 3rd edn. Geneva: IEC.
+\bibitem[IEC(2012)]{iec60601-1-8} IEC (2012) \emph{IEC 60601-1-8:2006+AMD1:2012 Medical electrical equipment --- Part 1-8: General requirements for basic safety and essential performance --- Collateral standard: general requirements, tests and guidance for alarm systems}. 2.1 edn. Geneva: IEC.
+\bibitem[IEC(2015)]{iec62304} IEC (2015) \emph{IEC 62304:2006+AMD1:2015 Medical device software --- Software life cycle processes}. 1.1 edn. Geneva: IEC.
+\bibitem[ISO(2019)]{iso14971} ISO (2019) \emph{ISO 14971:2019 Medical devices --- Application of risk management to medical devices}. Geneva: ISO.
+\bibitem[Leveson(1995)]{leveson1995} Leveson, N.G. (1995) \emph{Safeware: system safety and computers}. Reading, MA: Addison-Wesley.
+\bibitem[Ladkin(2008)]{ladkin} Ladkin, P.B. (2008) \emph{An overview of IEC 61508 on E/E/PE functional safety}. Bielefeld: Causalis Limited and University of Bielefeld.
+\bibitem[McCabe(1976)]{mccabe} McCabe, T.J. (1976) `A complexity measure', \emph{IEEE Transactions on Software Engineering}, SE-2(4), pp.~308--320.
+\bibitem[Stamatelatos et al.(2002)]{stamatelatos} Stamatelatos, M., Vesely, W., Dugan, J., Fragola, J., Minarick, J. and Railsback, J. (2002) \emph{Fault tree handbook with aerospace applications}. Washington, DC: NASA Office of Safety and Mission Assurance.
+\bibitem[Smith and Simpson(2020)]{smith} Smith, D.J. and Simpson, K.G.L. (2020) \emph{The safety critical systems handbook: a straightforward guide to functional safety}. 5th edn. Oxford: Butterworth-Heinemann.
+\bibitem[Wagner et al.(2020)]{ptbxl} Wagner, P., Strodthoff, N., Bousseljot, R.-D., Kreiseler, D., Lunze, F.I., Samek, W. and Schaeffter, T. (2020) `PTB-XL, a large publicly available electrocardiography dataset', \emph{Scientific Data}, 7, 154.
+\bibitem[Washizaki(2025)]{swebok} Washizaki, H. (ed.) (2025) \emph{Guide to the Software Engineering Body of Knowledge (SWEBOK Guide), Version 4.0a}. IEEE Computer Society.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,407 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs,longtable,array,enumitem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage[protrusion=true,expansion=false]{microtype}
+\usepackage[authoryear,round,sort]{natbib}
+\setlength{\emergencystretch}{1.5em}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue]{hyperref}
+
+% ---------- EDIT THESE ----------
+\newcommand{\teamname}{[Team name]}
+\newcommand{\memberA}{Uday Kumar Reddy Ramireddy}
+\newcommand{\memberB}{Ishika}
+\newcommand{\memberC}{Sourabh Chittaranjan Bera}
+\newcommand{\memberD}{Zoa Ahmed}
+\newcommand{\memberE}{Akanksha Thakur}
+\newcommand{\memberF}{Zahra Vora}
+\newcommand{\memberG}{Chandana Gangadhar}
+\newcommand{\memberH}{Areesha Sayed}
+% --------------------------------
+
+\title{Software Project Plan\\[2pt]\large ECG Monitoring, Analysis and Visualization Simulator\\
+HIS -- Safety Critical Systems, Winter Semester 2026/2027}
+\author{Project team\\[4pt]Uday Kumar Reddy Ramireddy (1691328)\\ Ishika (1691740)\\ Sourabh Chittaranjan Bera (1693786)\\ Zoa Ahmed (1693773)\\ Akanksha Thakur (1691456)\\ Zahra Vora (1694374)\\ Chandana Gangadhar (1691021)\\ Areesha Sayed (1691779)\\[6pt] Supervised by Prof.\ Dr.\ Matthias F.\ Wagner}
+\date{Version 0.1 -- \today}
+
+\begin{document}
+\maketitle
+\begin{center}\small
+\textbf{Status:} living document. Open points are collected in Appendix~A.3; all numeric values are team defaults stored in the configuration file and confirmed at milestone M2.
+\end{center}
+\newpage
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Introduction}
+\subsection{Project scope}
+The goal is a \textbf{Medical Digital Twin} of the heart's electrical activity: a Matlab application that acquires ECG signals (recorded data and a synthetic generator), models and analyses them, and visualises the result as a bedside monitor, including a graphical simulation of displays and buttons. A digital twin in this sense combines data acquisition, digital modelling, simulation and analysis \citep{venkatesh}. Following the lecture, the analysis component addresses the two research questions of the lab project: \emph{classification} of the ECG and \emph{forecasting} of the signal. The system serves five user groups: physicians, nurses, paramedics, patients and relatives/laypersons. The user interface design is the team's responsibility. The lecture states that the basic specification of the software must be \emph{researched} by the team; this plan, the literature review and the draft specification are that research. The final deadline is \textbf{22 January 2027, 12:00}.
+
+The system is \emph{not} a medical device and is never connected to real patients. It is developed \emph{as if} it were safety-critical, to practice the relevant engineering methods (hazard analysis, traceable requirements, verification).
+
+\subsection{Major software functions}
+\begin{itemize}[noitemsep]
+  \item ECG signal source: synthetic generator (selectable rhythms) and import of recorded ECGs from PTB-XL \citep{ptbxl} and from CSV/MAT files.
+  \item Real-time waveform display (scrolling sweep, selectable speed and gain).
+  \item QRS/beat detection and heart-rate calculation.
+  \item Rhythm analysis (e.g.\ normal, bradycardia, tachycardia, irregular, premature beat, asystole).
+  \item Digital-twin analysis: ECG classification (rhythm and abnormality) as the primary research question, and short-term signal forecasting as the secondary question.
+  \item Model and data management: versioned dataset and model artefacts and a reproducible training and evaluation run.
+  \item Alarm management (priorities, thresholds, acknowledge/silence, technical alarms such as electrode-off).
+  \item Role-based user interfaces for physician, nurse, paramedic, patient and relative.
+  \item Event log / history review and report export.
+\end{itemize}
+
+\subsection{Performance and behaviour issues}
+Waveform display must be smooth and free of visible stalls; heart rate and alarms must update within a bounded time (fixed in our specification: display latency $\le 0.5$\,s, alarm latency $\le 2$\,s). Matlab GUI timing is not real-time; this limitation is documented and mitigated by a watchdog that detects stalled processing.
+
+\subsection{Safety, security and reliability targets}
+\begin{itemize}[noitemsep]
+  \item No hazard rated ``catastrophic'' or ``critical'' remains without a mitigating safety requirement that is verified by a test.
+  \item The system must never present stale or invalid data as live data (fail-safe display).
+  \item A life-threatening rhythm (e.g.\ asystole) must always produce the highest-priority alarm.
+  \item Role permissions are enforced (patients cannot change alarm limits).
+  \item Every requirement is traceable to design elements and at least one test case.
+\end{itemize}
+
+\subsection{Management and technical constraints}
+Fixed deadline (22 Jan 2027); all deliverables are implemented and demonstrated in Matlab -- application, GUI, analysis, no other runtime environment -- and there is no separate deliverable format beyond that; team members have parallel courses and a holiday break (KW 52--53); Matlab only; no access to real clinical users; no real patient data unless from public research databases (e.g.\ PhysioNet); limited team size and effort (see Section~\ref{sec:resources}); the final written exam (90\,min) also covers the practical work, so all members must understand the whole system.
+
+\subsection{Process model}
+We follow the \textbf{V-Model XT} philosophy from the lecture \citep{vmxt}, \emph{tailored} (the ``T'') to a small student team, and combine it with \textbf{short iterations} inside the implementation phase:
+\begin{samepage}
+\begin{itemize}[noitemsep]
+  \item \textbf{V-Model XT tailoring:} we keep the decision gates relevant for system development (requirements specified $\rightarrow$ system specified $\rightarrow$ system designed $\rightarrow$ detail design completed $\rightarrow$ system elements realized $\rightarrow$ system integrated $\rightarrow$ acceptance completed) and the process modules \emph{project management, configuration management, quality assurance, problem and change management, specification of requirements, software development, safety and security, usability and ergonomics}. Modules for contracts, acquirer/supplier interfaces, logistics and legacy migration are tailored out because there is no contract partner or supplier.
+  \item \textbf{Safety lifecycle:} the lifecycle activities of IEC~61508 \citep{iec61508} (hazard and risk analysis $\rightarrow$ safety requirements $\rightarrow$ allocation $\rightarrow$ realisation $\rightarrow$ validation) are mapped onto the V: each development phase has a matching verification phase (requirements $\leftrightarrow$ acceptance test, design $\leftrightarrow$ integration test, code $\leftrightarrow$ unit test).
+  \item \textbf{AI/ML track (W-model):} the digital-twin analysis follows the dual-track ``W-model'' from the lecture \citep{easa}: the classical software track (requirements, design, code, test) and the model track (data acquisition, training, evaluation, drift monitoring) are planned, verified and documented separately. The ML component stays outside the safety path behind a deterministic monitor (Section~3).
+  \item \textbf{Iterations:} V-Model XT allows iterations (``Iteration Scheduled''). Inside implementation we work in one-week increments: 1 = signal source and display, 2 = beat detection and heart rate, 3 = alarms, 4 = roles and UI, 5 = log, export and hardening. A demonstrable system exists at the end of every increment.
+  \item \textbf{Weekly cycle:} team meeting, status check against milestones, review of risk table and change requests.
+\end{itemize}
+A pure waterfall process is rejected because the specification is researched and refined during the semester. A purely agile process is rejected because the lecture stresses that most errors in operational software are requirements errors and that safety needs documented, traceable baselines. Formal methods (also discussed in the lecture) are too costly for this project (semantic gap, training effort); we use semi-formal methods (UML-style use case, state and sequence diagrams) instead.
+\end{samepage}
+
+
+%=====================================================================
+\section{Project Estimates}
+\subsection{Historical data used for estimates}
+The team has no historical data on comparable projects. We use (i) the effort experience from earlier course projects of the team members, which was never recorded in hours and therefore serves only as a sanity check, (ii) typical Matlab GUI development speed observed in a short spike (to be done in week 1), and (iii) the available time budget.
+
+\subsection{Estimation techniques applied and results}
+\begin{samepage}
+\paragraph{Technique 1: bottom-up task estimate (work breakdown structure).}
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Work package & Effort (person-hours)\\
+\midrule
+WP1 Planning, literature review, draft specification & 20\\
+WP2 Requirements and use cases & 30\\
+WP3 Hazard analysis and safety requirements & 30\\
+WP4 Architecture and UI design & 35\\
+WP5 Signal source (generator, import) & 25\\
+WP6 Signal processing (filtering, QRS, HR) & 40\\
+WP7 Rhythm analysis and alarm logic & 35\\
+WP8 GUI implementation & 50\\
+WP9 Role-based views (physician, nurse, patient) & 20\\
+WP10 Verification and testing & 40\\
+WP11 Documentation and final report & 25\\
+WP12 Integration, reviews, project management & 20\\
+\midrule
+\textbf{Total} & \textbf{370}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+
+\paragraph{Technique 2: three-point (PERT) estimate for the whole project.}
+Optimistic $O=300$\,h, most likely $M=370$\,h, pessimistic $P=480$\,h:
+\[ E = \frac{O+4M+P}{6} = \frac{300+1480+480}{6}\approx 377\ \text{h}. \]
+
+\subsection{Reconciled estimate}
+The two estimates agree within 2\%. We plan with \textbf{370\,h} plus \textbf{15\% contingency}, i.e.\ about \textbf{425\,h} in total, plus about 10\% coordination overhead for a team of eight (about \textbf{470\,h}), i.e.\ roughly 60\,h per person over ten weeks (about 6\,h/week).
+
+\subsection{Project resources}\label{sec:resources}
+\begin{itemize}[noitemsep]
+  \item \textbf{People:} eight team members, about 6\,h/week each.
+  \item \textbf{Software:} the latest Matlab release available at the university, with Signal Processing Toolbox if licensed; Git (university GitLab or GitHub); \LaTeX; the e-learning platform for task sign-up and communication.
+  \item \textbf{Data:} synthetic signals; the PTB-XL ECG database used in the lecture \citep{ptbxl}, and optionally the PhysioNet MIT-BIH Arrhythmia Database \citep{physionet} for validation.
+  \item \textbf{Domain knowledge:} lectures, literature, and, if possible, an interview with a nurse\slash physician (Section~\ref{sec:req}).
+\end{itemize}
+
+%=====================================================================
+\section{Safety and Security Plan}
+\begin{itemize}
+  \item \textbf{Safety is not reliability.} As stated in the lecture, safety and reliability require different approaches \citep{leveson}. Reliable software that does exactly what a wrong or incomplete requirement says is still unsafe, so the safety effort concentrates on \emph{requirements and hazards}, not only on testing.
+  \item \textbf{Structure of the safety effort} follows the CMMI +SAFE extension presented in the lecture \citep{safe}:
+  \begin{itemize}[noitemsep]
+    \item \emph{Safety management:} develop safety plans (this section), monitor safety incidents (defects with safety impact are tracked as ``safety issues'' in the issue tracker), manage safety-related suppliers (only external component: Matlab and its toolboxes, plus optional public data; recorded in the configuration list).
+    \item \emph{Safety engineering:} identify hazards, accidents and sources of hazards $\rightarrow$ analyse hazards and perform risk assessment $\rightarrow$ define and maintain safety requirements $\rightarrow$ design for safety $\rightarrow$ support safety acceptance.
+  \end{itemize}
+  \item \textbf{Hazard and risk analysis:} Preliminary Hazard Analysis (KW~48--49), FMEA of the main functions (signal acquisition, QRS detection, alarm logic, display), Fault Tree Analysis for the top event ``life-threatening rhythm is not alarmed''. Risks are classified (severity $\times$ likelihood) and judged against the \emph{ALARP} principle \citep{smith}; each hazard maps to a safety requirement (SR-xx) and a test case.
+  \item \textbf{Safety integrity orientation (IEC 61508).} The simulator is not certified. To select methods in a defensible way we assume a \emph{working integrity level of SIL~2} for the alarm function; the level is derived in the companion \emph{Safety Analysis and Effort Estimation} (risk matrix and LOPA, Section~5) and is to be confirmed with the lecturer (Appendix~A.3). Consequences taken from the IEC 61508 \citep{iec61508} recommendation tables in the lecture: structured design, modularisation, project management and observance of standards (all highly recommended); semi-formal methods, fault detection and diagnosis, checklists, simulation and graceful degradation (recommended or highly recommended); \emph{artificial-intelligence fault correction and dynamic reconfiguration are not recommended}. Therefore the alarm path uses deterministic, reviewable algorithms only; machine learning is confined to the digital-twin analysis, which is advisory and can never suppress or delay an alarm.
+  \item \textbf{Architectural containment} (lecture principle): a simple deterministic safety monitor (range checks, plausibility, watchdog) owns the safety function; any more complex processing (e.g.\ the AI/ML classifier or forecaster) stays outside the safety path and degrades to a safe state (``NO SIGNAL'' / technical alarm).
+  \item \textbf{Orientation standards for the biomedical domain} (as listed in the lecture): IEC 62304, ISO 14971 and IEC 60601 series, plus IEC 60601-2-27 (ECG monitors) and IEC 60601-1-8 (alarms) \citep{iec62304,iso14971,iec60601-2-27,iec60601-1-8}. Used as guidance only; no certification is claimed.
+  \item \textbf{Data and model integrity:} imported ECGs and trained models are versioned artefacts; dataset provenance is recorded and model performance is reported against statistical acceptance criteria rather than a single pass/fail test (lecture: data is the safety artefact of an ML system).
+  \item \textbf{Security (proportionate):} simulated role-based access, audit log of configuration changes, no real personal data, validation of imported files. Data integrity matters because software-generated data is used for safety-critical decisions (lecture).
+  \item \textbf{Ethics:} the team adheres to the ACM/IEEE Software Engineering Code of Ethics \citep{ethics} (public interest first); safety concerns are reported openly in the team and to the lecturer.
+\end{itemize}
+
+
+%=====================================================================
+\section{Risk Management}
+\subsection{Project risks}
+Main risks: unclear or late specification, underestimated effort for signal processing/GUI, Matlab performance limits, unavailable team members (illness, exams), integration problems between independently developed modules, scope creep, loss of code.
+
+\subsection{Risk table}
+Probability (P) and impact (I): L = low, M = medium, H = high.
+\begin{center}
+\small
+\begin{longtable}{@{}p{0.7cm}>{\raggedright\arraybackslash}p{4.2cm}cc>{\raggedright\arraybackslash}p{6.4cm}@{}}
+\toprule
+\# & Risk & P & I & Mitigation / monitoring\\
+\midrule
+\endhead
+R1 & Specification incomplete or changing & H & M & Specification baselines with change log; clarify open questions weekly with lecturer; keep design modular.\\
+R2 & Signal processing harder than expected & M & H & Start with simple, robust threshold-based QRS detector; spike in week 2; fall back on synthetic signals with known beat positions.\\
+R3 & Matlab GUI slow or freezes & M & M & Use timer-based updates with fixed block size; limit redraw to line-object updates; watchdog and performance test in Increment 1.\\
+R4 & Team member unavailable & M & H & Pair ownership (primary + backup per work package); documented code; weekly status.\\
+R5 & Integration failures & M & M & Interface definitions agreed in design phase; weekly integration build; automated smoke test.\\
+R6 & Scope creep (extra features) & M & M & Must/should/could prioritisation; changes only through change control.\\
+R7 & Hazard analysis done too late / superficial & M & H & Scheduled in week 2--3 as a milestone gate; review by a teammate not involved in writing it.\\
+R8 & Loss of files / version conflicts & L & H & Git with remote repository, branch policy, no work stored only locally.\\
+R9 & Holiday break reduces availability & H & M & Plan only light tasks for KW 52--53; code freeze earlier than deadline.\\
+R10 & Domain knowledge insufficient & M & M & Literature review, lectures, interview with clinician if possible, validation against public databases.\\
+R11 & Knowledge silos: written exam (90\,min) also covers the practical work & M & M & Every member reviews and can explain all parts; rotate reviewers; short internal walkthrough per module.\\
+R12 & Coordination overhead in a team of eight; unequal contribution & M & M & Clear role table, task sign-up on the e-learning platform, weekly status, contribution log in Git and meeting minutes.\\
+R13 & Late start of hazard analysis or specification (``deadline shark'') & M & H & Milestone gates M1--M3 with intermediate checks; earliest safety work done by the requirements and safety lead; weekly plan update.\\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\subsection{Overview of risk mitigation, monitoring, management (RMMM)}
+The project manager owns the risk table. It is reviewed in every weekly meeting: risks are re-rated, new risks added, and triggered risks get an action owner and deadline. A risk rated H/H triggers an immediate re-plan (reduce scope according to the priorities in Section~\ref{sec:change}).
+
+%=====================================================================
+\section{Project Schedule}\label{sec:schedule}
+Today's baseline: plan, literature review and draft specification are due in the week after project start (about 19 Nov 2026); final submission 22 Jan 2027, 12:00.
+
+\begin{samepage}
+\subsection{Project task set and milestones}
+\begin{center}
+\small
+\begin{tabular}{@{}llp{7.2cm}@{}}
+\toprule
+Milestone & Date & Content\\
+\midrule
+M1 & 19 Nov 2026 & Project plan, literature review and design specification submitted\\
+M2 & 04 Dec 2026 & Requirements baseline v1.0 (use cases, FR/NFR, glossary)\\
+M3 & 18 Dec 2026 & Hazard analysis, SIL determination and safety requirements complete (\emph{Safety Analysis and Effort Estimation}); architecture and UI design review\\
+M4 & 08 Jan 2027 & Feature complete (Increments 1--4 integrated)\\
+M5 & 15 Jan 2027 & Verification complete, code freeze\\
+M6 & 22 Jan 2027, 12:00 & Final submission (code, report, test results, updated analysis)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+
+\subsection{Functional decomposition}
+\begin{itemize}[noitemsep]
+  \item \textbf{Signal source:} synthetic ECG generator, noise/artifact injection, file import.
+  \item \textbf{Processing:} filtering, QRS detection, heart rate, rhythm classification, signal quality.
+  \item \textbf{Alarm manager:} limits, priorities, acknowledge/silence, technical alarms.
+  \item \textbf{User interface:} waveform display, numeric display, control buttons, role views, login.
+  \item \textbf{Data management:} event log, history buffer, export.
+  \item \textbf{Safety supervisor:} watchdog, self-test, input validation.
+\end{itemize}
+
+\begin{samepage}
+\subsection{Task network}
+\begin{center}
+\begin{tikzpicture}[node distance=0.6cm and 0.5cm,
+  t/.style={draw,rounded corners,align=center,font=\scriptsize,minimum width=2.1cm,minimum height=0.9cm,fill=blue!8},
+  a/.style={-{Stealth[length=2mm]}}]
+  \node[t] (plan) {Plan, lit.\ review,\\draft spec};
+  \node[t,right=of plan] (req) {Requirements,\\use cases};
+  \node[t,right=of req] (haz) {Hazard\\analysis};
+  \node[t,right=of haz] (des) {Architecture,\\UI design};
+  \node[t,below=of req] (sig) {Signal source};
+  \node[t,right=of sig] (proc) {Processing,\\QRS, HR};
+  \node[t,right=of proc] (alarm) {Alarms,\\rhythm};
+  \node[t,right=of alarm] (gui) {GUI, roles};
+  \node[t,below=of proc,xshift=1.3cm] (int) {Integration,\\verification};
+  \node[t,right=of int] (fin) {Final report,\\submission};
+  \draw[a] (plan)--(req);
+  \draw[a] (req)--(haz);
+  \draw[a] (haz)--(des);
+  \draw[a] (des.south)--++(0,-0.4)-|(sig.north west);
+  \draw[a] (sig)--(proc);
+  \draw[a] (proc)--(alarm);
+  \draw[a] (alarm)--(gui);
+  \draw[a] (gui.south)--++(0,-0.3)-|(int.east);
+  \draw[a] (int)--(fin);
+\end{tikzpicture}
+\end{center}
+\noindent\small Hazard analysis outputs (safety requirements) feed into design, alarm logic and test cases; tasks ``Signal source'' and ``Processing'' may run partly in parallel with ``GUI'' once interfaces are fixed in the design phase.
+\end{samepage}
+\pagebreak[0]
+
+\begin{samepage}
+\subsection{Timeline chart}
+\newcommand{\tbar}[4]{\fill[blue!45] (#2*0.95+3.7,-#1*0.55) rectangle ({(#2+#3)*0.95+3.7},{-#1*0.55-0.38});
+  \node[anchor=east,font=\scriptsize] at (3.6,{-#1*0.55-0.19}) {#4};}
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \foreach \w [count=\i from 0] in {47,48,49,50,51,52,53,1,2,3}{
+    \node[font=\scriptsize] at ({\i*0.95+3.7+0.475},0.35) {\w};
+    \draw[gray!40] ({\i*0.95+3.7},0.15) -- ({\i*0.95+3.7},-4.4);
+  }
+  \draw[gray!40] ({10*0.95+3.7},0.15) -- ({10*0.95+3.7},-4.4);
+  \node[font=\scriptsize,anchor=east] at (3.6,0.35) {Calendar week};
+  \tbar{1}{0}{1}{Plan, lit.\ review, draft spec}
+  \tbar{2}{1}{3}{Requirements, use cases}
+  \tbar{3}{2}{3}{Hazard analysis}
+  \tbar{4}{3}{2}{Architecture, UI design}
+  \tbar{5}{4}{4}{Implementation (increments)}
+  \tbar{6}{7}{2}{Integration, V\&V}
+  \tbar{7}{8}{2}{Final report, submission}
+  \node[font=\tiny,anchor=north] at (4.2,-4.45) {M1};
+  \node[font=\tiny,anchor=north] at ({2*0.95+3.7+0.9},-4.45) {M2};
+  \node[font=\tiny,anchor=north] at ({4*0.95+3.7+0.5},-4.45) {M3};
+  \node[font=\tiny,anchor=north] at ({7*0.95+3.7+0.9},-4.45) {M4};
+  \node[font=\tiny,anchor=north] at ({8*0.95+3.7+0.9},-4.45) {M5};
+  \node[font=\tiny,anchor=north] at ({9*0.95+3.7+0.8},-4.45) {M6};
+\end{tikzpicture}
+\end{center}
+\noindent\small KW 52--53 (Christmas break) only carry light tasks.
+\end{samepage}
+
+%=====================================================================
+\section{Staff Organization}
+\subsection{Team structure}
+Flat team of eight with clearly assigned roles, organised in four pairs that review each other's work: Saurabh (project management) with Ishika (quality and configuration), Zoa (requirements) with Akanksha (safety), Chandana, Zahra and Uday (signal source, signal processing and alarm logic), and Areesha (user interface) with a rotating partner. Each work package has a primary owner and a backup.
+\begin{samepage}
+\begin{center}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}p{7.1cm}@{}}
+\toprule
+Member & Role & Main responsibilities\\
+\midrule
+\memberA & Alarm and supervisor developer & Alarm manager, rhythm analysis, watchdog, self-test, validation\\
+\memberB & Quality and configuration lead & Git, test plan and execution, reviews, event log/export, documentation build\\
+\memberC & Project manager & Plan, schedule, risk table, meetings, submissions, reporting\\
+\memberD & Requirements and domain lead & Requirements, use cases, ECG domain research, interviews, glossary\\
+\memberE & Safety lead & PHA, FMEA, FTA, safety requirements, traceability to hazards\\
+\memberF & Signal processing developer & Filtering, QRS detection, heart rate, signal quality\\
+\memberG & Signal source developer & Synthetic ECG generator, noise/fault injection, file import\\
+\memberH & UI developer & Architecture of GUI, waveform display, role views, login\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+\textbf{Task distribution:} members sign up for tasks on the e-learning platform; the matrix above is the default allocation, and everyone contributes to documentation and testing.
+
+\subsection{Management reporting and communication}
+\begin{itemize}[noitemsep]
+  \item Weekly team meeting (30--45\,min) with short minutes: decisions, open issues, action items.
+  \item Group channel for daily communication; the e-learning platform for task sign-up and official reporting.
+  \item Weekly progress note (done / next / blocked) kept in the repository; used to document progress as required by the lab sheet.
+  \item Exercise sessions are used to clarify open questions with the lecturer.
+\end{itemize}
+
+%=====================================================================
+\section{Tracking and Control Mechanisms}
+\subsection{Quality assurance and control}
+\begin{itemize}[noitemsep]
+  \item \textbf{Reviews:} every requirements, design and hazard document is peer-reviewed by a member who did not write it; review findings are tracked as issues.
+  \item \textbf{Coding standard:} naming conventions, function header comments, no hard-coded thresholds (all in a configuration file).
+  \item \textbf{Testing:} unit tests (Matlab unit testing framework), integration tests, system tests derived from use cases and safety requirements; test results stored with the release.
+  \item \textbf{Traceability:} requirement $\rightarrow$ design element $\rightarrow$ code module $\rightarrow$ test case, kept in a traceability matrix.
+  \item \textbf{Metrics:} planned vs.\ actual hours per work package, number of open issues, requirement and test coverage, status of risks, and \emph{cyclomatic complexity} (McCabe) \citep{mccabe} per function with a target of at most 10, because the lecture stresses intellectual manageability and readable code.
+  \item \textbf{SWEBOK alignment:} the plan covers the SWEBOK~V4 \citep{swebok} knowledge areas that matter here: requirements, design, construction, testing, configuration management, engineering management, process, quality.
+  \item \textbf{Ethics and professionalism:} ACM/IEEE Code of Ethics applies to reviews and reporting.
+\end{itemize}
+
+\subsection{Change management and control}\label{sec:change}
+\begin{itemize}[noitemsep]
+  \item \textbf{Requirements priorities:} Must (core monitor, alarms, roles), Should (history review, export), Could (interval measurements, extra rhythms). If the schedule slips, ``Could'' items are dropped first.
+  \item \textbf{Change requests:} anyone may raise an issue; project manager, requirements lead and QA lead decide; accepted changes update specification, risk table and trace matrix.
+  \item \textbf{Software Configuration Management:}
+  \begin{itemize}[noitemsep]
+    \item Git repository with remote; \texttt{main} is always runnable; work happens on feature branches merged via review.
+    \item Configuration items: source code, configuration files, test data, documents (\LaTeX\ sources), plan, risk table.
+    \item Baselines tagged at M1--M6 (\texttt{v0.1}, \texttt{v1.0}, \dots); release tag for the final submission.
+    \item Commit messages reference the issue or requirement ID.
+    \item Folder structure: \texttt{/doc}, \texttt{/src}, \texttt{/test}, \texttt{/data}.
+  \end{itemize}
+\end{itemize}
+
+%=====================================================================
+\clearpage
+\begin{thebibliography}{99}
+\small
+\bibitem[DMO(2007)]{safe} Defence Materiel Organisation (DMO) (2007) \emph{+SAFE, V1.2: a safety extension to CMMI-DEV, V1.2}. Technical Note CMU/SEI-2007-TN-006. Pittsburgh, PA: Software Engineering Institute, Carnegie Mellon University.
+\bibitem[EASA(2024)]{easa} EASA (European Union Aviation Safety Agency) (2024) \emph{Concept paper: guidance for level 1 and 2 machine learning applications}. Cologne: EASA.
+\bibitem[Goldberger et al.(2000)]{physionet} Goldberger, A.L., Amaral, L.A.N., Glass, L., Hausdorff, J.M., Ivanov, P.Ch., Mark, R.G., Mietus, J.E., Moody, G.B., Peng, C.-K. and Stanley, H.E. (2000) `PhysioBank, PhysioToolkit, and PhysioNet: components of a new research resource for complex physiologic signals', \emph{Circulation}, 101(23), pp.~e215--e220.
+\bibitem[Gotterbarn, Miller and Rogerson(1999)]{ethics} Gotterbarn, D., Miller, K. and Rogerson, S. (1999) `Software engineering code of ethics is approved', \emph{Communications of the ACM}, 42(10), pp.~102--108.
+\bibitem[IEC(2010)]{iec61508} IEC (2010) \emph{IEC 61508:2010 Functional safety of electrical/electronic/programmable electronic safety-related systems}, Parts 1--7. 2nd edn. Geneva: IEC.
+\bibitem[IEC(2011)]{iec60601-2-27} IEC (2011) \emph{IEC 60601-2-27:2011 Medical electrical equipment --- Part 2-27: Particular requirements for the basic safety and essential performance of electrocardiographic monitoring equipment}. 3rd edn. Geneva: IEC.
+\bibitem[IEC(2012)]{iec60601-1-8} IEC (2012) \emph{IEC 60601-1-8:2006+AMD1:2012 Medical electrical equipment --- Part 1-8: General requirements for basic safety and essential performance --- Collateral standard: general requirements, tests and guidance for alarm systems in medical electrical equipment and medical electrical systems}. 2.1 edn. Geneva: IEC.
+\bibitem[IEC(2015)]{iec62304} IEC (2015) \emph{IEC 62304:2006+AMD1:2015 Medical device software --- Software life cycle processes}. 1.1 edn. Geneva: IEC.
+\bibitem[ITZBund(2016)]{vmxt} Informationstechnikzentrum Bund (ITZBund) (2016) \emph{V-Modell XT Bund: Das Referenzmodell f\"ur Systementwicklungsprojekte in der Bundesverwaltung, Version 2.0}. Berlin: ITZBund.
+\bibitem[ISO(2019)]{iso14971} ISO (2019) \emph{ISO 14971:2019 Medical devices --- Application of risk management to medical devices}. Geneva: ISO.
+\bibitem[Leveson(2011)]{leveson} Leveson, N.G. (2011) \emph{Engineering a safer world: systems thinking applied to safety}. Cambridge, MA: MIT Press.
+\bibitem[McCabe(1976)]{mccabe} McCabe, T.J. (1976) `A complexity measure', \emph{IEEE Transactions on Software Engineering}, SE-2(4), pp.~308--320.
+\bibitem[Smith and Simpson(2020)]{smith} Smith, D.J. and Simpson, K.G.L. (2020) \emph{The safety critical systems handbook: a straightforward guide to functional safety}. 5th edn. Oxford: Butterworth-Heinemann.
+\bibitem[Venkatesh, Raza and Kvedar(2022)]{venkatesh} Venkatesh, K.P., Raza, M.M. and Kvedar, J.C. (2022) `Health digital twins as tools for precision medicine: considerations for computation, implementation, and regulation', \emph{npj Digital Medicine}, 5, 150.
+\bibitem[Wagner et al.(2020)]{ptbxl} Wagner, P., Strodthoff, N., Bousseljot, R.-D., Kreiseler, D., Lunze, F.I., Samek, W. and Schaeffter, T. (2020) `PTB-XL, a large publicly available electrocardiography dataset', \emph{Scientific Data}, 7, 154.
+\bibitem[Washizaki(2025)]{swebok} Washizaki, H. (ed.) (2025) \emph{Guide to the Software Engineering Body of Knowledge (SWEBOK Guide), Version 4.0a}. IEEE Computer Society. Available at: \url{https://www.computer.org/education/bodies-of-knowledge/software-engineering} (Accessed: 19 November 2026).
+\end{thebibliography}
+
+%=====================================================================
+\clearpage
+\appendix
+\section{Appendix}
+\subsection{Requirements management and information gathering}\label{sec:req}
+Because none of us is a clinician, we gather domain knowledge systematically:
+\begin{enumerate}[noitemsep]
+  \item Lecture specification and exercise discussions (primary source).
+  \item Literature on cardiac physiology, ECG interpretation and monitor alarm practice, and relevant standards (see literature review).
+  \item Analysis of existing patient monitors (user manuals, public screenshots/demos) to learn typical screens and alarm behaviour.
+  \item Interview or questionnaire with a nurse or physician (via acquaintances or university contacts) on alarm handling and display needs.
+  \item Recorded signals from PhysioNet to understand realistic waveforms and artifacts.
+\end{enumerate}
+Requirements are written in a uniform format (ID, text, priority, source, safety relevance, verification method), kept in the repository, and baselined at M2.
+
+\begin{samepage}
+\subsection{Possible use cases (initial)}
+\begin{center}
+\small
+\begin{tabular}{@{}llp{7.2cm}@{}}
+\toprule
+ID & Actor & Use case\\
+\midrule
+UC-01 & Nurse & Monitor a patient's live ECG and heart rate\\
+UC-02 & Nurse & Receive, acknowledge and silence an alarm\\
+UC-03 & Physician & Configure alarm limits and display settings for a patient\\
+UC-04 & Physician & Review ECG history and events, annotate, export report\\
+UC-05 & Patient & View a simplified display (e.g.\ heart rate, status)\\
+UC-06 & All & Log in and switch role view\\
+UC-07 & Nurse & React to a technical alarm (electrode off, poor signal)\\
+UC-08 & Tester/lecturer & Select a simulated rhythm or load a recording to demonstrate system behaviour\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{samepage}
+
+\subsection{Open questions for the lecturer}
+\begin{enumerate}[noitemsep]
+  \item Is the SIL~2 result of the safety analysis acceptable as the basis for method selection, given that the simulator is not certified?
+\end{enumerate}
+
+\end{document}

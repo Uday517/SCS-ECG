@@ -1,0 +1,416 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{booktabs,longtable,array,enumitem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[protrusion=true,expansion=false]{microtype}
+\usepackage[authoryear,round,sort]{natbib}
+\setlength{\emergencystretch}{1.5em}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black]{hyperref}
+
+\newcommand{\done}{\textcolor{green!45!black}{\textbf{done}}}
+\newcommand{\partdone}{\textcolor{orange!80!black}{\textbf{partial}}}
+\newcommand{\open}{\textcolor{red!70!black}{\textbf{open}}}
+
+\title{Team Briefing\\[2pt]\large Project status, what the professor expects, what was missed, and what each of us does next\\
+ECG Medical Digital Twin --- HIS Safety Critical Systems, WS 2026/2027}
+\author{Prepared by Uday (alarm \& supervisor) for the team call}
+\date{27 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{center}\small
+\textbf{How to use this document:} read it once end to end (20 minutes), then work through your own part in Section~\ref{sec:next} and the reading in Section~\ref{sec:learn}. Everything here is backed by a deliverable; nothing is a plan we have not already written down.
+\end{center}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{The project in two minutes}
+We are building a \textbf{Medical Digital Twin of the heart's electrical activity} in Matlab. It acquires ECG signals (a synthetic generator and recorded PTB-XL data), analyses them, and presents them as a bedside monitor with simulated displays and buttons. The lecture gives two research questions: \textbf{classification} of the ECG and \textbf{forecasting} of the signal. The classifier is advisory only and never touches the alarm path.
+
+Five user groups: physician, nurse, paramedic, patient, relative. Eight of us, about 6\,h/week each, ten weeks, \textbf{deadline 22 January 2027, 12:00}.
+
+The assumption that changed everything: \textbf{there is no specification file to wait for}. The lecture states that the basic specification must be \emph{researched} by the team. That is why we now have a design specification of our own, a hazard analysis with a calculated SIL, and an effort estimate built from function points.
+
+%=====================================================================
+\section{What he expects --- and what is our reading of it}\label{sec:expects}
+Two different kinds of statement appear in this document, and they should not be mixed: things that were \emph{relayed from the exercise session}, and things that are \emph{our own inference}. Only the first kind is attributed to him.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.6cm}p{8.6cm}p{3.4cm}@{}}
+\toprule
+\# & Point & Source\\
+\midrule
+1 & Groups are called by number in the exercise, and the group is expected to speak & relayed from the exercise\\
+2 & Everyone should attend the presentations --- at least half the team --- because he explains material in both sessions & relayed from the exercise\\
+3 & The roles in the plan are illustrative of industry process; everyone should do everything to understand, otherwise it is difficult to pass & relayed from the exercise\\
+4 & The plan is not final: roles can be added or removed and updated week by week; at the end he checks understanding and the weekly progress & relayed from the exercise\\
+5 & The written exam covers the practical work as well as the lectures & module slides, not the exercise session\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{Our reading} --- not his words, and open to correction:
+\begin{itemize}[noitemsep]
+  \item presenting unprepared is visible, so whoever presents has to be prepared rather than improvised;
+  \item the weekly record matters as much as the final artefacts, because that is what he said he would look at;
+  \item specialising in one module is not a survival strategy for the exam;
+  \item attendance is the cheapest thing we can fix, and the only one that costs us nothing but time.
+\end{itemize}
+
+\noindent If any line above misrepresents what was said, it should be corrected: accuracy matters more here than completeness.
+
+\section{Roles: what they mean here, and the project-manager question}\label{sec:roles}
+\subsection{Roles as division of attention, not of responsibility}
+A role in our plan says \emph{who keeps an eye on what}, so that nothing silently falls through. It does not say \emph{who is responsible for the project}: that is all eight of us --- which is also how the roles were relayed in the exercise. Concretely:
+\begin{itemize}[noitemsep]
+  \item every requirement, design decision and hazard has a named owner --- that is the point of the table;
+  \item every artefact is reviewed by someone who did not write it;
+  \item everyone must be able to explain the pipeline, the safety argument and the estimate, because the exam asks exactly that;
+  \item owners are replaceable: if one of us disappears for a week, the work must continue, which is why the plan gives every package a backup.
+\end{itemize}
+
+\subsection{The project-manager question}
+Some of us have suggested that one person should be the project manager. The honest answer is that a single PM makes sense in an organisation where the PM has authority over time, budget and people. We have none of those: eight students, part-time, no employment relationship, no power to reassign anyone's hours. A PM title here buys a bottleneck and one person who carries the blame for everyone else's silence.
+
+That does not mean the coordination work disappears. It means it should be \emph{small, explicit and rotating}:
+\begin{center}
+\small
+\begin{tabular}{@{}p{4.6cm}p{8.4cm}@{}}
+\toprule
+Function & Who does it\\
+\midrule
+Meeting chair (agenda, minutes, decisions) & rotates weekly, alphabetical order\\
+Progress record (one entry per week) & the chair of that week\\
+Plan maintenance (dates, risks, roles) & Saurabh, as the owner of WP1/WP12\\
+Submission logistics (one upload per group) & whoever is presenting that week\\
+Technical decisions & the owner of the affected module, after review\\
+Escalation to the lecturer & anyone, through the group forum\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent If the team still wants a single name on the plan, that name is a \textbf{coordinator}: they run the tracker and the submissions, and they are explicitly \emph{not} the owner of other people's work. Whoever takes it keeps their technical module --- nobody should end up with coordination plus the most safety-critical code. Given that the alarm and supervisor module is the one the safety argument rests on, the person holding it should not also be the default note-taker.
+
+%=====================================================================
+\section{What was presented (one line per slide)}
+\begin{enumerate}[noitemsep]
+  \item Title and team.
+  \item Project in one slide: what, who, when.
+  \item Scope: digital twin = data acquisition $\rightarrow$ modelling $\rightarrow$ simulation $\rightarrow$ analysis.
+  \item Functions: signal source $\rightarrow$ processing $\rightarrow$ rhythm analysis $\rightarrow$ alarm manager $\rightarrow$ UI, with the ML branch dashed (advisory).
+  \item Five user groups and what each may do.
+  \item Targets: display $\le$ 0.5\,s, alarm $\le$ 2\,s, never stale data as live, asystole always highest priority.
+  \item Process model: V-Model XT tailored, IEC~61508 lifecycle mapped onto the V.
+  \item Why not waterfall, pure agile or formal methods.
+  \item Dual-track W-model: software track and model track, sandbox between them.
+  \item Effort: WBS 370\,h, PERT 377\,h, function points 480\,h, reconciled plan 470\,h; COCOMO~II as an industrial upper bound of about 2\,600\,h.
+  \item Where the effort goes: GUI 50\,h, processing 40\,h, verification 40\,h; 38\,\% of the budget in planning, requirements, hazard analysis and verification.
+  \item Safety plan: containment, deterministic alarm path, SIL~2 derived (not assumed).
+  \item Risks: 13 in the table, four dominant; reviewed weekly.
+  \item Schedule: milestones M1--M6, four increments, code freeze.
+  \item Task network and dependencies.
+  \item Team and review pairs.
+  \item Tracking: reviews, traceability, McCabe $\le$ 10, Git.
+  \item Status and next steps.
+  \item References (Harvard).
+\end{enumerate}
+
+%=====================================================================
+\section{Status of every deliverable}
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.4cm}p{1.5cm}p{3.0cm}p{4.4cm}@{}}
+\toprule
+Document & Pages & Status & What it answers\\
+\midrule
+Project Plan & 12 & \done & scope, process, estimates, safety plan, risks, schedule, team, tracking\\
+Literature Review & 8 & \done & heart cycle, ECG structure, signal processing, digital twins and AI/ML, alarms, standards\\
+Design Specification & 18 & \done & requirements, formal use cases, maths and assumptions, architecture, UML, behaviour, real-time, verification\\
+Safety Analysis and Estimation & 16 & \done & hazards, risk matrix, SIL by LOPA, PFD, FTA, FMEA, ETA, process FMEA, effort incl.\ COCOMO~II\\
+Lab Task 2 (heart cycle / ECG) & 7 & \done & the first exercise deliverable, still valid\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent All five compile without errors, every citation resolves, and none contains a ``[TBC]''.
+
+%=====================================================================
+\section{Assignment tracker: what he asked for, and where it is}
+\subsection{Lab sheet L01 (project start)}
+\begin{center}
+\small
+\begin{tabular}{@{}p{6.4cm}p{1.6cm}p{6.0cm}@{}}
+\toprule
+Asked & Status & Where\\
+\midrule
+Detailed project plan (process, team, tasks, requirements management, use cases, schedule, risks, SCM) & \done & Project Plan, Sections 1--7 + Appendix\\
+Specification file and progress documentation & \done & Design Specification; Task 2 progress table\\
+Heart cycle explanation (task 2a) & \done & Task 2, Section 3; Literature Review, Section 2\\
+Principal structure of the ECG (task 2b) & \done & Task 2, Section 4; Literature Review, Section 3\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Exercise TL05 (IEC 61508)}
+\begin{center}
+\small
+\begin{tabular}{@{}p{6.4cm}p{1.6cm}p{6.0cm}@{}}
+\toprule
+Asked & Status & Where / who\\
+\midrule
+Summarise the main aspects of IEC~61508 & \partdone & Safety Analysis, Sections 5--6 and Annex A; Smith \& Simpson and Ladkin cited\\
+Which process model it proposes & \partdone & Project Plan, Section 1.6 (lifecycle mapped onto the V)\\
+How AI/ML research fits in & \partdone & Design Specification, Section 7; Safety Analysis, Section 6.6 (W-model, containment)\\
+10-minute talk with slides and references & \open & presentation slot, Section~\ref{sec:present}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Exercise TL06 (estimation, Fredriksen, SCRUM)}
+\begin{center}
+\small
+\begin{tabular}{@{}p{6.4cm}p{1.6cm}p{6.0cm}@{}}
+\toprule
+Asked & Status & Where / who\\
+\midrule
+Function Point method & \done & Safety Analysis, Sections 9.2--9.3\\
+COCOMO~II based on the function points & \done & Safety Analysis, Section 9.5 (17.3\,PM, sensitivity, tailoring)\\
+IEEE Xplore research papers on estimation & \open & only Boehm et al.\ (2000) cited so far\\
+Fredriksen thesis: why (R)UP suits SCS, difficulties with IEC~61508, how he combined them, examples & \open & not written yet\\
+Publication on SCRUM together with a safety standard & \open & not written yet\\
+4-page report in the IEEE conference template & \open & our documents are A4, not IEEEtran\\
+15-minute talk & \open & presentation slot, Section~\ref{sec:present}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Exercise TL07 (this week)}
+\begin{center}
+\small
+\begin{tabular}{@{}p{6.4cm}p{1.6cm}p{6.0cm}@{}}
+\toprule
+Asked & Status & Where\\
+\midrule
+Finalise the ECG literature review & \done & Literature Review (8 pages)\\
+Mathematical strategy and simplifying assumptions & \done & Design Specification, Section 7\\
+Detailed requirements and formal use case texts & \done & Design Specification, Sections 3--5\\
+UML: sequence, collaboration, state transition diagrams & \done & Design Specification, Sections 8.5, 9.1, 9.2\\
+Detailed project plan using the template & \done & Project Plan\\
+Update estimation (FP and/or COCOMO~II) and schedule & \done & Safety Analysis, Section 9; Plan, Section 5\\
+Real-time aspects, hard vs.\ soft, Buttazzo & \done & Design Specification, Section 10\\
+Hazard methods overview, FTA in detail (NASA handbook), Software FMEA, Process FMEA, ETA & \done & Safety Analysis, Annex A\\
+Apply hazard analysis to our project & \done & Safety Analysis, Sections 4--8\\
+MATLAB Live Scripts tutorial presentation & \open & everyone, this week (Section~\ref{sec:learn})\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================================
+\section{What changed since you last looked}
+Five things, in order of importance:
+\begin{enumerate}[noitemsep]
+  \item \textbf{The specification is ours.} There is no file coming. Everything we build must be traceable to our own design specification, and that is now a separate 18-page document rather than a section of the review.
+  \item \textbf{The project is a digital twin, not just a monitor.} Classification and forecasting are the two research questions, but the classifier is advisory and has no path to the alarm manager. This distinction is the whole safety argument.
+  \item \textbf{SIL is calculated, not assumed.} Two independent routes (risk matrix and LOPA) give SIL~2; the fault tree gives a PFD of $1.4\times10^{-3}$ against a $2\times10^{-3}$ target. We do not claim SIL~3 and we say why.
+  \item \textbf{The estimate has a fourth view.} COCOMO~II predicts about 2\,600\,h, 5.6 times our plan; it is kept as the industrial upper bound and as evidence for the top effort risk.
+  \item \textbf{TL07 added four artefacts we did not have:} the maths and its assumptions, formal use-case texts, UML interaction diagrams, and the real-time analysis. They are in the specification now.
+\end{enumerate}
+
+%=====================================================================
+\section{What each of us does next}\label{sec:next}
+Do your own task first because the deadline is real; then follow the learning plan in Section~\ref{sec:learn} so you can answer for the whole system. The tasks below are the minimum, not a ceiling.
+
+\subsection*{Saurabh --- plan and coordination}
+\textbf{Now:} keep the plan current (it is the document he will ask about); own the risk table and the milestone gates; run the tracker in Section~6; make sure every week has a completed journal entry.
+\textbf{Learning:} process models (V-Model XT vs.\ UP), estimation methods, project vs.\ process metrics.
+\textbf{Output by 4 Dec:} updated plan + M2 baseline checklist.
+
+\subsection*{Ishika --- quality and configuration}
+\textbf{Now:} repository structure (\texttt{/doc}, \texttt{/src}, \texttt{/test}, \texttt{/data}); configuration items and tags; the test plan template; the traceability matrix skeleton (requirement $\rightarrow$ test).
+\textbf{Learning:} IEC~61508-3 technique tables, SWEBOK quality and configuration management.
+\textbf{Output by 4 Dec:} test plan v1 and a working trace matrix.
+
+\subsection*{Zoa --- requirements}
+\textbf{Now:} own the requirement IDs; convert the remaining use cases to the formal template; glossary; check every requirement is testable and traced.
+\textbf{Learning:} requirements engineering, use-case writing, ISO~14971 vocabulary.
+\textbf{Output by 4 Dec:} requirement baseline v1.0 (M2).
+
+\subsection*{Akanksha --- safety}
+\textbf{Now:} keep the hazard analysis alive: add hazards found during design, maintain hazard $\rightarrow$ requirement $\rightarrow$ test; own the FMEA and the fault tree.
+\textbf{Learning:} IEC~61508 lifecycle, the NASA fault tree handbook chapters on gates and cut sets, STPA as the next method.
+\textbf{Output by 18 Dec:} hazard review at M3 with FMEA and FTA updated.
+
+\subsection*{Chandana --- signal source}
+\textbf{Now:} generator with the six rhythms and the noise model; PTB-XL import (WFDB format); fault injection (electrode-off, saturation).
+\textbf{Learning:} Gaussian/dynamical ECG models, sampling and quantisation, PTB-XL structure and folds.
+\textbf{Output by 4 Dec:} a generator that a tester can drive from the UI.
+
+\subsection*{Zahra --- signal processing}
+\textbf{Now:} band-pass and notch filters, Pan--Tompkins chain, adaptive threshold, HR from RR, quality classification.
+\textbf{Learning:} Butterworth design, derivative/square/integration chain, why the refractory period exists.
+\textbf{Output by 4 Dec:} detector tested on synthetic beats with known positions.
+
+\subsection*{Uday --- alarm and supervisor}
+\textbf{Now:} alarm state machine exactly as specified (acknowledge, silence, re-raise, clear), priority handling, watchdog, start-up self-test, safe state.
+\textbf{Learning:} IEC~60601-1-8 alarm categories, state-machine testing, the FTA cut sets this module must close.
+\textbf{Output by 4 Dec:} alarm manager with headless unit tests.
+
+\subsection*{Areesha --- user interface}
+\textbf{Now:} the screen layout of Specification Section~9 (regions, role views), waveform rendering, banner behaviour, advisory badge.
+\textbf{Learning:} Matlab App Designer or \texttt{uifigure}, human factors for alarms, why colour alone is not allowed.
+\textbf{Output by 4 Dec:} clickable prototype with the five role views.
+
+%=====================================================================
+\section{Presentations and attendance from now on}\label{sec:present}
+Groups are called by number, so two people have to be able to speak for us every week. The arrangement is \textbf{two presenters per week, so each of us presents once every four weeks}.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.4cm}p{5.6cm}p{4.8cm}@{}}
+\toprule
+When & Topic & Who\\
+\midrule
+Next exercise & Specification: scope, requirements, use cases; plus FMEA and FTA of our system & 2 volunteers named at the call\\
+Week after & Architecture and UML; the digital-twin analysis (classification, forecast) & next 2 in rotation\\
+Then & Implementation demo: generator $\rightarrow$ detector $\rightarrow$ alarm & next 2\\
+Then & Safety analysis: SIL, the fault-tree numbers, FMEA & next 2\\
+Then & Verification: test cases, traceability, results & next 2\\
+Final week & Whole system, whole process; everyone attends and can answer & all\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Rules that make this work:
+\begin{itemize}[noitemsep]
+  \item \textbf{The two presenters are fixed at the previous session}, not on the morning of the exercise.
+  \item \textbf{At least four of us attend even when we are not presenting} --- that was his point about understanding, and it also means somebody can step in.
+  \item \textbf{If a Thursday job makes attendance impossible}, say it in advance, swap with someone in the rotation, and take that person's slot next cycle. Skipping without notice is what created the problem.
+  \item \textbf{Slides go to the group the evening before}; the presenter rehearses once for ten minutes.
+  \item \textbf{Whoever presents writes the weekly journal entry} (Section~\ref{sec:journal}) --- presenting and recording are the same job.
+\end{itemize}
+
+%=====================================================================
+\section{Everyone learns everything (not just your role)}\label{sec:learn}
+Each of us takes one topic to teach the others in 10 minutes, and everyone reads the three core documents.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.0cm}p{5.4cm}p{5.4cm}@{}}
+\toprule
+Person & Teach the team & Read first\\
+\midrule
+Saurabh & Process models and why V-Model XT + IEC~61508 & Plan \S1, \S5; Safety Analysis Annex A\\
+Ishika & Verification, review and configuration management & Spec \S12--13; Plan \S7\\
+Zoa & Requirements and use cases: how a requirement becomes a test & Spec \S3--5\\
+Akanksha & Hazard analysis: FMEA, FTA, ETA, and what each cannot see & Safety Analysis \S4--8, Annex A\\
+Chandana & How an ECG is generated and what the data actually is & Lit Review \S2--3; Spec \S7\\
+Zahra & Pan--Tompkins in five equations, and its failure modes & Lit Review \S4; Spec \S7\\
+Uday & The alarm path, SIL~2, and why the classifier is outside it & Safety Analysis \S5--6; Spec \S9\\
+Areesha & Alarm presentation and human factors & Spec \S11; Lit Review \S6\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{Baseline reading for everyone:} Design Specification \S1--\S5 (what we build), Safety Analysis \S5--\S6 (the SIL argument), Plan \S2 and \S5 (effort and schedule). That is about 25 pages and it is enough to answer almost any question he asks.
+
+%=====================================================================
+\section{The weekly journal}\label{sec:journal}
+The professor checks weekly progress, so the record has to exist and has to be honest. One file, \texttt{/doc/journal.md}, one entry per week, written by the chair of that week:
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{4.2cm}p{8.8cm}@{}}
+\toprule
+Field & What goes in it\\
+\midrule
+Week / date & calendar week and the date of the meeting\\
+Present & who attended, who presented\\
+Done & artefacts finished this week, with the document and section\\
+Decisions & what was decided, by whom, and what it changes\\
+Open & what is blocked and who unblocks it\\
+Learned & one line per person: what they can now explain that they could not before\\
+Next & the two presenters and the artefacts due next week\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent This is also the raw material for the final report: if we write one entry per week, the final document writes itself.
+
+%=====================================================================
+\section{Catch-up plan for the next seven days}
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.2cm}p{11.4cm}@{}}
+\toprule
+Day & Activity\\
+\midrule
+Before Day 1 & Team call: fix the two presenters, confirm the tasks, agree the journal owner for week 1.\\
+Day 1 & Read the three core documents (Spec \S1--5, Safety \S5--6, Plan \S2 and \S5). Write down three questions each.\\
+Day 2 & Own task from Section~\ref{sec:next}: set up your environment, reproduce a minimal example, commit something.\\
+Day 3 & Team call: each person explains their Section~\ref{sec:learn} topic in 10 minutes; we correct each other.\\
+Day 4 & Combine the pieces: one end-to-end run (generate $\rightarrow$ detect $\rightarrow$ alarm $\rightarrow$ display).\\
+Day 5 & Fix what broke; update the trace matrix; log issues; write the journal entry.\\
+Day 6 & Prepare the four presentations and the M2 artefacts (requirements baseline, test plan v1).\\
+Day 7 & Review meeting: plan, risks, next week's presenters. Everyone can explain the pipeline and the SIL argument without notes.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================================
+\section{Numbers you must be able to say}
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.6cm}p{7.6cm}@{}}
+\toprule
+Question & Answer\\
+\midrule
+Team and capacity & 8 people, about 6\,h/week, 10 weeks = 480\,h\\
+Effort estimates & WBS 370\,h; PERT 377\,h $\pm$30; function points 137 AFP $\times$ 3.5 = 480\,h\\
+Plan & 370 $\times$ 1.15 $\times$ 1.10 = 468 $\approx$ 470\,h, i.e.\ 10\,h margin\\
+COCOMO~II & 17.3 person-months $\approx$ 2\,600\,h --- industrial upper bound, not the plan\\
+Deadline and milestones & 22 Jan 2027 12:00; M1 19 Nov, M2 4 Dec, M3 18 Dec, M4 8 Jan, M5 15 Jan, M6 22 Jan\\
+Requirements & 20 functional, 8 non-functional, 13 safety\\
+Hazards and SIL & 10 hazards; SIL~2 by risk matrix and LOPA; fault tree $1.4\times10^{-3}$ against $2\times10^{-3}$ target\\
+Why not SIL~3 & it would need formal methods and diversity; we document the gap instead of claiming it\\
+Why the ML is outside the alarm path & its failure is statistical, not reviewable; SR-13 makes its output advisory only\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Terms in one line each}
+\begin{description}[noitemsep,leftmargin=1.6cm,style=nextline]
+  \item[RR interval] time between two R peaks; HR $=60/\mathrm{RR}$.
+  \item[QRS] the ventricular depolarisation spike; the R peak is what the detector finds.
+  \item[Asystole / VF] no electrical activity / chaotic activity; both life-threatening, both highest priority.
+  \item[PFD] probability of failure on demand; SIL~2 means $10^{-3}$--$10^{-2}$.
+  \item[SIL] safety integrity level, 1--4, from IEC~61508; a target for the function, not a code property.
+  \item[FMEA / FTA / ETA] forward from a component / backward from a hazard / forward from an initiating event.
+  \item[AFP] adjusted function points; our size measure for the estimate.
+  \item[MDT] medical digital twin; the project's framing.
+  \item[PTB-XL] the public 12-lead ECG dataset we train and test on.
+\end{description}
+
+%=====================================================================
+\section{How we work from now on}
+\begin{itemize}[noitemsep]
+  \item \textbf{One source of truth:} the five documents in \texttt{/doc}. If a decision is not in a document, it did not happen.
+  \item \textbf{Weekly, fixed:} 30--45 minutes, chaired in rotation; minutes with decisions and open issues; each person reports done / next / blocked.
+  \item \textbf{Every artefact is reviewed by someone who did not write it.} That is a safety requirement, not politeness.
+  \item \textbf{Commits reference a requirement or issue ID}; \texttt{main} is always runnable; tags at every milestone.
+  \item \textbf{Attendance is not optional.} If you cannot come, you send your slide and take the next slot --- you do not skip the week.
+  \item \textbf{Nobody waits for permission to ask the lecturer} --- but questions go through one channel and end up in the open-points list.
+\end{itemize}
+
+\vspace{1em}
+\noindent\small\textbf{One sentence to remember:} we build a digital twin whose alarm path is deterministic and SIL~2, whose classifier is advisory and sandboxed, whose effort is 470\,h against 480\,h of capacity --- and all eight of us must be able to explain that sentence.
+
+\end{document}
