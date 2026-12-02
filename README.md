@@ -43,6 +43,21 @@ license('test','Deep_Learning_Toolbox')
 No MATLAB at hand? **MATLAB Online** works with the same campus licence in a browser.
 Do not save `.mlx`/`.mat` from Online into the repo: Online is often a newer release.
 
+## Open work
+
+Everything outstanding is tracked as a GitHub issue:
+**https://github.com/Uday517/SCS-ECG/issues**
+
+| Area | Issues | Suggested owner |
+|---|---|---|
+| Signal | #1 band-pass, #2 quality indices, #3 VF, #4 search-back | Zahra |
+| UI | #5 role views, history, events | Areesha |
+| ML | #6 classifier, #7 forecasting | Zoa (module currently unowned) |
+| Alarm | #8 event log + export | Uday |
+| QA | #9 traceability + test report | Ishika |
+
+Pick an issue, comment "taking this", branch as `feat/<short-name>`, open a PR.
+
 ## Layout
 
 ```
