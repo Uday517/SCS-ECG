@@ -7,7 +7,7 @@ addpath(genpath(fullfile(root, 'src')));
 addpath(fullfile(root, 'test'));
 
 tests = {@test_config, @test_generator, @test_detector, ...
-         @test_asystole, @test_pipeline};
+         @test_asystole, @test_pipeline, @test_noise, @test_quality};
 
 count = 0;
 for k = 1:numel(tests)

@@ -13,7 +13,7 @@ The classifier is **advisory only** and never touches the alarm path.
 git clone https://github.com/Uday517/SCS-ECG.git
 cd SCS-ECG
 setup            % adds paths, checks toolbox licences
-run_all_tests    % must print "OK: 16 checks passed."
+run_all_tests    % must print "OK: 21 checks passed."
 run_demo         % generate -> detect -> rhythm -> alarm, one line of output
 run_demo(true)   % same, with a plot
 ```
