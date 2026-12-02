@@ -218,7 +218,7 @@ SR-02 & Alarms for asystole and VF shall have the highest priority and shall not
 SR-03 & Alarm limits shall be validated against absolute bounds (e.g.\ low HR limit 30--100, high 100--250\,bpm); invalid entries are rejected. & H5\\
 SR-04 & Alarm limit changes require physician or nurse role; patient role is strictly read-only. & H5, H6\\
 SR-05 & A watchdog shall detect stalled processing or GUI update and trigger a technical alarm. & H4\\
-SR-06 & Poor signal quality shall inhibit false rhythm conclusions and be indicated clearly. & H2, H3\\
+SR-06 & Poor signal quality shall inhibit rhythm \emph{classification} and be indicated clearly, but it shall never inhibit the asystole or VF alarm: an absent QRS is an alarm, not a quality event. & H2, H3, H10\\
 SR-07 & The displayed HR shall be derived from the same beat detection used for alarms, so that display and alarm cannot contradict each other. & H3\\
 SR-08 & The patient view shall not show alarm details or diagnoses, only simplified status; alarms are always presented to staff views. & H6\\
 SR-09 & All configuration changes and alarm events shall be logged and cannot be edited via the UI. & H5, H8\\
@@ -477,7 +477,7 @@ State & Entry condition & Display & Alarm behaviour\\
 SELF\_TEST & start-up & test progress & inhibited; failure is a technical alarm\\
 MONITORING & self-test passed, signal good & live waveform, HR & active\\
 FROZEN & user pressed Freeze & frozen waveform, ``FROZEN'' marker & active (alarms keep running)\\
-NO\_SIGNAL & quality LEAD\_OFF for $>$ 2\,s & ``NO SIGNAL'', no waveform & technical alarm, rhythm analysis suppressed\\
+NO\_SIGNAL & quality LEAD\_OFF for $>$ 2\,s & ``NO SIGNAL'', no waveform & technical alarm; rhythm classification suppressed, but the asystole/VF evaluation continues (H10)\\
 SAFE\_STATE & watchdog timeout or invalid configuration & error banner, last known limits & technical alarm active\\
 \bottomrule
 \end{tabular}

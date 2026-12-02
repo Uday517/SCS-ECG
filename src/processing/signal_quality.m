@@ -16,7 +16,19 @@ metrics = struct();
 metrics.p2p       = max(x) - min(x);
 metrics.flat      = metrics.p2p < cfg.quality_flat_mv;
 metrics.saturated = mean(abs(x) > cfg.quality_sat_mv) > 0.05;
-metrics.poor      = false;   % TODO: 50 Hz ratio, muscle-noise energy
+
+% Mains contamination: share of power in 48-52 Hz against the ECG band.
+n  = numel(x);
+X  = abs(fft(x - mean(x))).^2 / max(n,1);
+f  = (0:n-1)' * (cfg.fs / n);
+bandPower = @(lo,hi) sum(X(f >= lo & f <= hi));
+metrics.mains_ratio = bandPower(48,52) / max(bandPower(5,40), eps);
+metrics.flat_fraction = mean(abs(diff(x)) < 1e-6);
+
+% TODO (owner: signal processing): add kurtosis (kSQI) and beat-agreement
+% (bSQI) once a second detector exists. Thresholds are documented in the
+% signal briefing; they are rules of thumb and must be calibrated on data.
+metrics.poor = metrics.mains_ratio > cfg.quality_mains_ratio;
 
 if metrics.flat || metrics.saturated
     label = "LEAD_OFF";

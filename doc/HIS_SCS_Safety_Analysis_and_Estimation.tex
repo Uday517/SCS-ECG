@@ -149,6 +149,7 @@ H7 & Alarm silenced and forgotten & Silence not time limited; no re-raise & 4 & 
 H8 & Simulation mistaken for real data & Banner missing or unclear mode & 3 & III & 1\\
 H9 & Wrong or over-trusted AI/ML classification & Distribution shift; over-confident model & 4 & II & 2\\
 H10 & Asystole masked by an electrode-off alarm & Flat line classified as ``technical'' only & 5 & II & 2\\
+\multicolumn{6}{@{}p{14.8cm}@{}}{\footnotesize Design rule from the analysis: a flat trace is an \emph{alarm} first and a quality event second. The asystole timer keeps running when the signal is poor, and a doubtful lead-off raises the technical alarm \emph{in addition to} the asystole evaluation, never instead of it.}\\
 \bottomrule
 \end{tabular}
 \end{center}

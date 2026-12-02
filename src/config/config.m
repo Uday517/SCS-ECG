@@ -18,6 +18,7 @@ cfg.history_length       = 300;   % s
 cfg.confidence_threshold = 0.7;   % advisory only, never used for alarms
 cfg.quality_flat_mv      = 0.05;  % flat-line threshold for LEAD_OFF [mV p-p]
 cfg.quality_sat_mv       = 4.5;   % |x| above this counts as saturated [mV]
+cfg.quality_mains_ratio  = 0.1;   % 48-52 Hz power / 5-40 Hz power
 
 % QRS detection (Pan-Tompkins structure, validated on synthetic beats)
 cfg.baseline_window_s    = 0.4;   % causal moving-average baseline remover
