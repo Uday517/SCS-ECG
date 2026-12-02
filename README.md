@@ -102,8 +102,9 @@ with `uifigure` rather than in App Designer, so that it can be reviewed in a dif
 - Nobody edits LaTeX by hand: the assistant that changes a `.tex` runs `doc/check.sh` and
   commits the `.tex` **and** the `.pdf` together (see `AGENTS.md`).
 - **CI**: `.github/workflows/docs.yml` builds every document on each push/PR that
-  touches `doc/**.tex`, fails on a LaTeX error, and on `main` commits the rebuilt PDFs
-  back to the repository.
+  touches `doc/**.tex` and fails on a LaTeX error; the PDFs are attached as build
+  artefacts. CI does **not** commit PDFs back — the author commits the `.tex` and the
+  rebuilt `.pdf` together, which keeps the diff honest and avoids bot-commit conflicts.
 - **Releases**: pushing a tag `v*` (e.g. `v1.0`) triggers `.github/workflows/release.yml`,
   which rebuilds all documents and attaches the PDFs to the release — downloadable from
   the *Releases* page. Tags follow the milestones: `v0.1` M1, `v1.0` M2, `v1.1` M3,
