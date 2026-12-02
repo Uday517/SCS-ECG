@@ -13,9 +13,10 @@ The classifier is **advisory only** and never touches the alarm path.
 git clone https://github.com/Uday517/SCS-ECG.git
 cd SCS-ECG
 setup            % adds paths, checks toolbox licences
-run_all_tests    % must print "OK: 22 checks passed."
+run_all_tests    % must print "OK: 29 checks passed."
 run_demo         % generate -> detect -> rhythm -> alarm, one line of output
 run_demo(true)   % same, with a plot
+live_monitor     % scrolling monitor: scenario buttons, acknowledge, silence
 ```
 
 ## Install (MATLAB and toolboxes)

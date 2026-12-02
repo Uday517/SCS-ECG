@@ -39,6 +39,7 @@ z = movmean(d.^2, [w-1 0]);                                  % integration, caus
 
 idx = adaptive_peaks(z, cfg);
 idx = reject_t_waves(idx, z, cfg);
+idx = refine_fiducial(idx, y, cfg);
 
 t_R = s.t(idx);
 RR  = diff(t_R);
@@ -110,6 +111,23 @@ for k = 2:numel(idx)
     keep(end+1) = p; %#ok<AGROW>
 end
 idx = keep;
+end
+
+% ----------------------------------------------------------------------
+function idx = refine_fiducial(idx, y, cfg)
+% The integrated signal peaks *after* the QRS, typically 10 ms late, which
+% puts the marker on the downslope. Pan-Tompkins locates the QRS on the
+% integrated signal and then takes the fiducial point from the band-passed
+% signal, which is what this does: search a short window around each
+% detection for the R apex (lead II: the positive extremum).
+pre  = round(0.12 * cfg.fs);
+post = round(0.04 * cfg.fs);
+for k = 1:numel(idx)
+    lo = max(1, idx(k) - pre);
+    hi = min(numel(y), idx(k) + post);
+    [~, off] = max(y(lo:hi));
+    idx(k) = lo + off - 1;
+end
 end
 
 % ----------------------------------------------------------------------
