@@ -3,13 +3,37 @@
 Raw ECG data is **never committed**. The repository stays small and the
 test data is regenerated deterministically.
 
-## PTB-XL (used for training and evaluation)
+## PTB-XL
 
-- Public dataset: 21,837 clinical 12-lead records, 10 s, from 18,885 patients.
-- Download from PhysioNet, keep it outside the repository (or in `data/ptbxl/`,
-  which is git-ignored).
-- Citation: Wagner, P. et al. (2020) 'PTB-XL, a large publicly available
-  electrocardiography dataset', *Scientific Data*, 7, 154.
+- 12-lead, 10 s records; `records500/` (500 Hz) and `records100/` (100 Hz).
+- v1.0.3: **21,799 records from 18,869 patients** (the 2020 paper reports
+  21,837 / 18,885 for the original release — quote whichever you use).
+- Files: `<ecg_id>_hr.hea` + `.dat` (interleaved int16, **1 µV/LSB, gain 1000 ADU/mV**).
+- `ptbxl_database.csv`: `ecg_id`, `patient_id`, `scp_codes`, quality flags,
+  `strat_fold`, `filename_lr/hr`. `scp_statements.csv`: 71 statements, 44 diagnostic,
+  5 superclasses (NORM, MI, STTC, CD, HYP).
+- Licence **CC BY 4.0** — attribution required. Cite Wagner et al., *Scientific Data* 7:154 (2020).
+
+### Reading it
+
+| Route | Notes |
+|---|---|
+| WFDB MATLAB toolbox (`rdsamp`) | returns mV, needs JVM; fine for exploration, slow for 21k records |
+| Python `wfdb` → `scipy.io.savemat` | robust, well documented; extra dependency and duplicated disk |
+| Direct parse | fastest in bulk: read gain/baseline from the header, then `(int16 - baseline)/gain` |
+
+**There are no beat annotations in PTB-XL.** Use MIT-BIH for detector validation;
+PTB-XL is for classification only.
+
+### Memory
+
+One 10 s record: 5,000 × 12 doubles = 0.48 MB (0.12 MB as int16).
+The whole set as doubles ≈ 10.5 GB at 500 Hz, ≈ 2.1 GB at 100 Hz — batch it or keep int16.
+
+### Splits
+
+`strat_fold` 1–10 is **patient-respecting**: 1–8 train, 9 validation, 10 test.
+Touch fold 10 once. Never split by `ecg_id` (2,930 patients have more than one record).
 
 ## Synthetic data
 

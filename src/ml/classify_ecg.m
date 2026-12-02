@@ -11,8 +11,12 @@ function advisory = classify_ecg(segment, cfg)
 %        band powers 0.5-4 / 4-8 / 8-15 / 15-40 Hz  (section 7.6)
 %     2. baseline: decision tree / random forest (Statistics Toolbox)
 %     3. stronger: 1-D CNN or LSTM (Deep Learning Toolbox if licensed)
-%     4. train on the PTB-XL five superclasses, fold 10 as holdout
-%     5. acceptance: macro-F1 >= 0.70 (NFR-08)
+%     4. train on the PTB-XL five superclasses, folds 1-8 train / 9 val /
+%        10 test; multi-label, so sigmoid + binary cross-entropy, never softmax
+%     5. 1.9 % of records carry no diagnostic superclass (v1.0.3) - exclude them
+%        from training and report that decision
+%     6. acceptance: macro ROC-AUC (primary, the PTB-XL convention) and
+%        macro-F1 >= 0.70 at threshold 0.5 (NFR-08)
 %
 %   This function must never raise or suppress an alarm.
 

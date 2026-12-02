@@ -197,7 +197,7 @@ NFR-04 & The user interface shall be usable without training by the target role;
 NFR-05 & All thresholds and timing values shall be stored in a configuration file, not hard coded. & M\\
 NFR-06 & The code shall be modular (source, processing, alarm, UI, log) with documented interfaces. & M\\
 NFR-07 & All requirements shall be traceable to tests. & M\\
-NFR-08 & The classification component shall meet documented statistical acceptance criteria (e.g.\ macro F1 on the held-out PTB-XL fold), and every training run shall be reproducible from the versioned dataset and configuration. & M\\
+NFR-08 & The classification component shall meet documented statistical acceptance criteria --- macro ROC-AUC as the primary metric and macro F1 $\ge 0.70$ at threshold 0.5 on the held-out PTB-XL fold --- and every training run shall be reproducible from the versioned dataset and configuration. & M\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -288,7 +288,7 @@ Premature beat & $RR_i < 0.8\,\operatorname{median}(RR)$ and QRS $> 120$\,ms & i
 \subsection{Classification and forecasting}
 \paragraph{Features.} Per 10\,s window: RR mean, SD and CV; QRS width and amplitude; P-wave presence; band powers (0.5--4, 4--8, 8--15, 15--40\,Hz); and the normalised raw segment for the deep model.
 
-\paragraph{Model.} Two candidates are compared: a decision tree or random forest (interpretable, deterministic at inference) as the baseline, and a one-dimensional CNN or LSTM as the stronger model. Input is the PTB-XL five-superclass label set; the split uses the fold-10 holdout suggested by the dataset \citep{ptbxl}. The acceptance criterion is macro-F1 on the holdout fold, with a working target of 0.70 (NFR-08).
+\paragraph{Model.} Two candidates are compared: a decision tree or random forest (interpretable, deterministic at inference) as the baseline, and a one-dimensional CNN or LSTM as the stronger model. Input is the PTB-XL five-superclass label set; the split uses the fold-10 holdout suggested by the dataset \citep{ptbxl}. The labels are multi-label: a record may carry several superclasses, and 1.9\,\% of PTB-XL records (v1.0.3) carry none (rhythm/form statements only) and are excluded from training. The primary metric is \emph{macro ROC-AUC} (the PTB-XL benchmark convention); the working acceptance criterion adds macro-F1 $\ge 0.70$ at threshold 0.5 on the holdout fold (NFR-08).
 
 \paragraph{Forecasting.} Short-term waveform prediction is out of scope for the first version. Forecasting is defined as predicting the next RR interval and the rhythm label over a 10\,s horizon, scored by mean absolute error on RR and by label accuracy.
 
