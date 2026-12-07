@@ -13,15 +13,15 @@ The classifier is **advisory only** and never touches the alarm path.
 git clone https://github.com/Uday517/SCS-ECG.git
 cd SCS-ECG
 setup              % adds paths, checks toolbox licences
-run_all_tests      % must print "OK: 130 checks passed."
+run_all_tests      % must print "OK: 149 checks passed."
 demo_sequence      % rehearsal: every scenario, the alarm it must produce, timing
 ecg_monitor        % the bedside monitor used for the demo (role: physician)
 alarm_sound_check  % plays the three alarm patterns once
 run_demo           % generate -> detect -> rhythm -> alarm, one line of output
 run_demo(true)     % same, with a plot
 live_monitor       % the minimal scrolling monitor from the first UI milestone
-fetch_ptbxl      % download PTB-XL metadata + one patient record (data/README.md)
-patient_browser  % browse PTB-XL patients: filter, review, play them on a monitor
+fetch_ptbxl        % download PTB-XL metadata + one patient record (data/README.md)
+patient_browser    % review real patients: filter, labels, play on the session engine
 ```
 
 ## The demo
@@ -82,11 +82,19 @@ they were taken from `live_monitor`, `role_monitor` and `patient_browser`, so th
 | ![Patient 1](doc/screenshots/patient_false_asystole.png) | ![Review](doc/screenshots/patient_review_afib_filter.png) |
 
 Patient 1 is a normal ECG with low voltage (LVOLT). The detector's absolute
-`qrs_floor` misses its beats, so the monitor raises a false ASYSTOLE alarm.
-PTB-XL patients 103, 152, 282, 348, 407 and 442 behave the same way: this is
-issue #4 (search-back) and it is **why PTB-XL is not used in the demo**.
-The monitor raises rate alarms only, so atrial fibrillation at a normal rate
-(patients 307, 428) is labelled but not alarmed.
+`qrs_floor` misses its beats (3 of 11 in that record), so the rate reads `--`
+and the rhythm label stays "unknown"; PTB-XL patients 103, 152, 282, 348, 407
+and 442 behave the same way. `patient_browser` flags any record below
+`cfg.low_voltage_mv` in its banner, so an under-sensed recording cannot be
+mistaken for a clinical finding. This is issue #4 (search-back), and it is why
+the demo story uses the synthetic generator: every rhythm on the demo screen is
+the one the generator was asked for.
+
+Getting that fix right is not "lower one number": dropping `qrs_floor` from
+2e-3 to 5e-4 recovers the low-voltage beats, but on a 0.1 mV noise-only trace
+it also turns 1 false beat into 44, which would mask a real asystole. The
+signal owner needs a relative threshold (search-back / noise-relative floor)
+validated on MIT-BIH, not a new constant (FINDINGS.md §2.4).
 
 
 ## Install (MATLAB and toolboxes)

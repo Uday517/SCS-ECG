@@ -153,44 +153,54 @@ code. *Suggested:* move to `doc/` as a worked example, or delete.
 | Issue #6, #7 | untouched | ML owner |
 | Issue #9 traceability | this branch cites requirements in code and tests | a formal matrix is still missing |
 
-### 2.4 The unmerged PTB-XL branch
+### 2.4 The PTB-XL branch — merged, with two findings from the integration
 
-`origin/feat/ptbxl-import` (29 files, +1236 lines) adds WFDB reading,
-`fetch_ptbxl`, `load_ptbxl`, a patient browser and screenshots. It is good work
-and nobody merged it. Two things to know before it goes in:
+`origin/feat/ptbxl-import` (Sourabh, 29 files, +1236 lines) adds a WFDB reader,
+`fetch_ptbxl`, `load_ptbxl`, `patient_review`, a patient browser and screenshots.
+It is now **merged** into this branch (commit `db39114`), after being tested.
 
-1. Its own README text reports **false asystole** on low-voltage PTB-XL records
-   (patients 1, 103, 152, 282, 348, 407, 442): the detector's absolute
-   `qrs_floor` misses small QRS complexes. That is issue #4 (search-back), and
-   it means the PTB-XL route is **not demo-ready** until #4 is fixed. A false
-   ASYSTOLE on a real recording is the one alarm a lecturer will notice.
-2. It modifies `src/ui/live_monitor.m`, which this branch also changed (the
-   session engine). A rebase will conflict; the resolution is to keep the
-   session engine and add the PTB-XL source as a `Source` in the session, not
-   as a second monitor.
-
-**Update, same day:** I tested the merge in a throwaway worktree instead of
-guessing. It costs four textual conflicts (AGENTS, README, run_all_tests,
-validate_config — all additive, keep both sides) plus one real adaptation:
+**Cost of the merge:** four textual conflicts, all additive (AGENTS, README,
+run_all_tests, validate_config — keep both sides) and one real adaptation:
 `session_record` was written against the old session struct and must reset
 `loopStart`, `tickCount`, `beats`, `rhythm`, `lastBeatT`, the alarm, the audio
-and the freeze cursor. With that, `run_all_tests` is **146 checks, green**, and
-`patient_browser` runs against a real downloaded record. The resolved merge is
-kept as local branch `merge/ptbxl-import-review` (not pushed) so the team can
-review the resolution before it lands.
+and the freeze cursor, otherwise the playback clock and the asystole timer carry
+over from the previous scenario. `run_all_tests` is green.
 
-The false asystole on low-voltage records is **one configuration value, not a
-structural detector problem**: with `qrs_floor` at 5e-4 instead of 2e-3,
-PTB-XL record 1 goes from 3 detected beats to 11 (HR 64 bpm, correct), while
-the synthetic traces do not change at all (12 / 8 / 0 beats for normal /
-bradycardia / asystole, and the noisy-normal case stays at 12). That is issue
-#4's cheapest possible fix, but it is the signal owner's calibration and it
-makes the detector more sensitive, so it belongs in a separate commit with a
-low-voltage record added to the tests — not smuggled into a demo branch.
+**Finding (a) — the VF rule was wrong on real data, and the merge exposed it.**
+Press Play on PTB-XL record 1 (a *normal* ECG) and the monitor raised
+`HIGH PRIORITY ALARM: VF`. Cause: the rule I calibrated on the synthetic VF
+trace used "2-12 Hz share >= 0.70 and entropy >= 0.70"; a real record sits at
+0.70 and entropy 0.77, i.e. exactly on the threshold. Measured on twelve real
+PTB-XL records: band share <= 0.702, entropy up to 0.89 (the synthetic VF has
+0.86, so entropy does not separate at all). Fixed by using the band share alone
+at **0.85** (real <= 0.70, synthetic VF 0.99) with the amplitude and duration
+guards; entropy stays in the report but is no longer a criterion  -  it would
+only create false negatives. Regression tests: a slow-wave sinus rhythm reaches
+0.77 and must not alarm, and a check on twelve downloaded records is in
+FINDINGS §3. This is the kind of defect the synthetic-only test set cannot see;
+any future threshold must be checked against real records.
+
+**Finding (b) — the false asystole on low-voltage records is not one number.**
+`qrs_floor` at 2e-3 misses the QRS of record 1 (3 of 11 beats). Dropping it to
+5e-4 recovers them (11/11, HR 64) and changes nothing on the synthetic set. But
+on a **noise-only** trace it is worse, not better:
+
+| `qrs_floor` | record 1 | normal | brady | asystole | 0.05 mV noise | 0.10 mV noise |
+|---|---|---|---|---|---|---|
+| 2e-3 (now) | 3 | 12 | 8 | 0 | 0 | 1 |
+| 5e-4 | 11 | 12 | 8 | 0 | 1 | **44** |
+
+44 false beats turn a noisy flat line into a "rhythm" and can mask a real
+asystole  -  the exact hazard SR-06 and H10 exist for. So the fix is not a
+constant: it needs a noise-relative threshold or search-back validated on
+MIT-BIH (issue #4, signal owner). Until then the browser flags every record
+below `cfg.low_voltage_mv` (0.63 mV for record 1) in its banner, so
+under-sensing is visible and cannot be read as a clinical finding. PTB-XL
+therefore stays out of the demo screen and stays in the review tool.
 
 ### 2.5 Small things
 
-- `AGENTS.md` says "16 checks", `README.md` said 29. Both now say 130.
+- `AGENTS.md` said "16 checks", `README.md` said 29 and Sourabh's branch said 45. Now 149.
 - `doc/screenshots/*.png` are binary artefacts in the PTB-XL branch (1.5 MB).
   Acceptable as documentation, but they will grow; consider Git LFS or a
   `docs/` site. (Pre-existing decision, not mine.)

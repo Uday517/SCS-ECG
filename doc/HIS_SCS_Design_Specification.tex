@@ -276,7 +276,7 @@ so a single missed or doubled beat does not move the displayed rate. Signal qual
 Condition & Rule (all evaluated on the last 10 beats) & Result\\
 \midrule
 Asystole & no accepted R peak for more than \texttt{asystole\_timeout} (4\,s), at any signal quality & high-priority alarm\\
-Ventricular fibrillation & the 2--12\,Hz band carries at least \texttt{vf\_band\_frac} (70\,\%) of the 0.5--40\,Hz power, the normalised spectral entropy is at least \texttt{vf\_entropy} (0.70), the peak-to-peak amplitude is at least \texttt{vf\_min\_mv} (0.15\,mV) and at least \texttt{vf\_min\_s} (3\,s) of trace exist & high-priority alarm\\
+Ventricular fibrillation & the 2--12\,Hz band carries at least \texttt{vf\_band\_frac} (85\,\%) of the 0.5--40\,Hz power, the peak-to-peak amplitude is at least \texttt{vf\_min\_mv} (0.15\,mV) and at least \texttt{vf\_min\_s} (3\,s) of trace exist & high-priority alarm\\
 Bradycardia & median HR $< 50$\,bpm on a usable signal & medium alarm\\
 Tachycardia & median HR $> 120$\,bpm on a usable signal & medium alarm\\
 Irregular rhythm & coefficient of variation $\mathrm{CV}(RR) > 0.15$ & informational label\\
@@ -284,7 +284,7 @@ Premature beat & $RR_i < 0.8\,\operatorname{median}(RR)$ and QRS width at 15\,\%
 \bottomrule
 \end{tabular}
 \end{center}
-Only asystole, VF and the rate limits raise an alarm; irregular rhythm and a premature beat are labels, because neither is a treatment trigger on its own. The RR dispersion is deliberately not part of the VF rule: a QRS detector locks onto the dominant fibrillation wave and produces a regular pseudo-rhythm, so the spectrum, not the RR spread, separates VF from an organised rhythm. The VF thresholds are team defaults calibrated on the synthetic generator; they are not clinical values.
+Only asystole, VF and the rate limits raise an alarm; irregular rhythm and a premature beat are labels, because neither is a treatment trigger on its own. The RR dispersion is deliberately not part of the VF rule: a QRS detector locks onto the dominant fibrillation wave and produces a regular pseudo-rhythm, so the spectrum, not the RR spread, separates VF from an organised rhythm. The band share alone does the separation: on twelve PTB-XL records it stays at or below 0.70, while the fibrillating trace reaches 0.99. The spectral entropy reaches 0.89 on a real normal record, so it is reported in the VF diagnostic but is not a criterion; a threshold on it either admits sinus rhythm or rejects fibrillation. The VF thresholds are team defaults calibrated on the synthetic generator and checked against real records; they are not clinical values.
 
 \subsection{Classification and forecasting}
 \paragraph{Features.} Per 10\,s window: RR mean, SD and CV; QRS width and amplitude; P-wave presence; band powers (0.5--4, 4--8, 8--15, 15--40\,Hz); and the normalised raw segment for the deep model.
@@ -406,8 +406,9 @@ Parameter & Default & Allowed range & Unit & Changed by\\
 \texttt{irregular\_cv} & 0.15 & 0--1 & -- & fixed\\
 \texttt{pvc\_rr\_ratio} & 0.8 & 0--1 & -- & fixed\\
 \texttt{pvc\_qrs\_ms} & 120 & 80--200 & ms & fixed\\
-\texttt{vf\_entropy} & 0.70 & 0--1 & -- & fixed\\
-\texttt{vf\_band\_frac} & 0.70 & 0--1 & -- & fixed\\
+\texttt{vf\_entropy} & 0.70 & 0--1 & -- & reported, not a criterion\\
+\texttt{vf\_band\_frac} & 0.85 & 0--1 & -- & fixed\\
+\texttt{low\_voltage\_mv} & 0.8 & 0--3 & mV & fixed (review warning)\\
 \texttt{vf\_min\_s} & 3 & 1--10 & s & fixed\\
 \texttt{vf\_min\_mv} & 0.15 & $>$ 0 & mV & fixed\\
 \texttt{vf\_rr\_cv} & 0.35 & 0--1 & -- & fixed\\
