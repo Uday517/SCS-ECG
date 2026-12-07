@@ -224,7 +224,7 @@ end
 % --- right column -------------------------------------------------------
 right = uigridlayout(body, [3 1]);
 right.Layout.Column = 2;
-right.RowHeight = {58, 216, '1x'};
+right.RowHeight = {58, 252, '1x'};
 right.RowSpacing = 6;
 right.Padding = [0 0 0 0];
 right.BackgroundColor = bg;
@@ -238,8 +238,8 @@ selfLbl.Layout.Row = 1;
 setPnl = uipanel(right, 'Title', 'Settings', 'BackgroundColor', [0.09 0.12 0.15], ...
     'ForegroundColor', fg, 'FontWeight', 'bold', 'FontSize', 12);
 setPnl.Layout.Row = 2;
-setGrid = uigridlayout(setPnl, [4 2]);
-setGrid.RowHeight = {34, 34, 34, 34};
+setGrid = uigridlayout(setPnl, [5 2]);
+setGrid.RowHeight = {32, 32, 32, 32, 32};
 setGrid.ColumnWidth = {'1x', 130};
 setGrid.Padding = [8 4 8 4];
 setGrid.BackgroundColor = [0.09 0.12 0.15];
@@ -263,6 +263,11 @@ uilabel(setGrid, 'Text', 'Gain [mm/mV]', 'FontColor', fg);
 gainDD = uidropdown(setGrid, 'Items', {'5','10','20'}, 'Value', '10', ...
     'ValueChangedFcn', @(s,~) changeSetting('gain', str2double(s.Value)));
 gainDD.Layout.Column = 2;
+
+uilabel(setGrid, 'Text', 'Silence time [s]', 'FontColor', fg);
+silSp = uispinner(setGrid, 'Limits', [30 300], 'Step', 10, ...
+    'Value', cfg.silence_time, 'ValueChangedFcn', @(s,~) changeSetting('silence_time', s.Value));
+silSp.Layout.Column = 2;
 
 % event log + export (FR-14, FR-17)
 evtPnl = uipanel(right, 'Title', 'Event log', 'BackgroundColor', [0.09 0.12 0.15], ...
@@ -297,6 +302,7 @@ applyRole(p.Results.Role);
 redrawGrid();
 renderSelfTest();
 tick();                                  % paint the first frame
+st = session_arm(st);                    % start-up is not a stall (SR-05)
 
 if p.Results.AutoStart
     tmr = timer('ExecutionMode', 'fixedRate', 'Period', cfg.tick_s, ...
@@ -475,8 +481,8 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
         if ~isempty(f.others)
             txt = sprintf('%s   (+ %s)', txt, strjoin(cellstr(upper(f.others)), ', '));
         end
-        if f.silenced
-            txt = sprintf('%s   [AUDIO OFF]', txt);
+        if isfinite(st.alarm.silenced_until) && st.alarm.silenced_until > f.tNow
+            txt = sprintf('%s   [SILENCED - RE-SOUNDS IN %d s]', txt, round(f.remaining));
         elseif st.alarm.acknowledged
             txt = sprintf('%s   [ACKNOWLEDGED]', txt);
         end
@@ -528,6 +534,7 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
         setPnl.Visible = onoff(pol.canConfigureLimits || pol.canConfigureDisplay);
         lowSp.Enable = onoff(pol.canConfigureLimits);
         highSp.Enable = onoff(pol.canConfigureLimits);
+        silSp.Enable = onoff(pol.canConfigureLimits);
         sweepDD.Enable = onoff(pol.canConfigureDisplay);
         gainDD.Enable = onoff(pol.canConfigureDisplay);
 
@@ -649,7 +656,8 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
             'alarmActive', st.alarm.active, 'alarmCause', st.alarm.cause, ...
             'alarmText', st.alarm.text, 'alarmAudible', st.alarm.audible, ...
             'alarmPriority', st.alarm.priority, 'nAlarms', numel(st.alarm.alarms), ...
-            'nLog', numel(st.log), 'bannerText', bannerLbl.Text, ...
+            'nLog', numel(st.log), 'stallCount', st.sup.stallCount, ...
+            'bannerText', bannerLbl.Text, ...
             'footerText', footerLbl.Text, 't', st.t, ...
             'selftest', st.selftest, 'alarm', st.alarm);
     end

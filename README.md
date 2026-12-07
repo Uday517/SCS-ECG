@@ -13,7 +13,7 @@ The classifier is **advisory only** and never touches the alarm path.
 git clone https://github.com/Uday517/SCS-ECG.git
 cd SCS-ECG
 setup              % adds paths, checks toolbox licences
-run_all_tests      % must print "OK: 149 checks passed."
+run_all_tests      % must print "OK: 150 checks passed."
 demo_sequence      % rehearsal: every scenario, the alarm it must produce, timing
 ecg_monitor        % the bedside monitor used for the demo (role: physician)
 alarm_sound_check  % plays the three alarm patterns once
@@ -52,6 +52,11 @@ The scenario buttons at the bottom are the simulation harness (UC-08):
 `demo_sequence` runs exactly this table through the real engine and fails if a
 scenario does not behave, so "is the demo ready?" is a command, not an opinion.
 Before the presentation run `alarm_sound_check` once with the room's volume.
+The **Silence time** field in Settings lets the physician shorten the 120 s
+silence (30-300 s, FR-10) so the automatic re-raise can be shown on stage: set
+it to 30, press Silence, and the banner counts down and sounds again.
+
+`README.md` §"Demo runbook" has the press-by-press script.
 
 Running the monitor, and the review of what is still wrong in the repository,
 are in [`FINDINGS.md`](FINDINGS.md).
@@ -243,3 +248,52 @@ do not change interfaces, run the tests, keep the diff small.**
 
 Roles are a division of *attention*, not of responsibility: everyone must be able
 to explain the whole pipeline, the SIL argument and the estimate.
+
+## Demo runbook (10 minutes)
+
+Pre-flight, in this order. Do it once before the room fills.
+
+```matlab
+setup
+run_all_tests        % 150 checks; if this is red, fix it, do not demo
+alarm_sound_check    % hear all three patterns, set the speaker volume
+demo_sequence        % rehearse: prints what each scenario must produce
+close all            % then open the monitor
+ecg_monitor
+```
+
+`ecg_monitor` takes a few seconds to open on a cold MATLAB (window, self-test,
+first grid). It opens as **Physician**; the self-test line must be green.
+
+| # | Press | You should see (and hear) | Say |
+|---|---|---|---|
+| 1 | Normal | 75 bpm, green banner, no sound | "One deterministic chain: filter, detect, rate, rules. The classifier is advisory and cannot touch the alarm." |
+| 2 | Brady | after ~4.5 s: `◆ MEDIUM BRADYCARDIA 45 BPM`, medium pattern | "The rate crosses the low limit; the alarm names the cause, the priority is a colour *and* a shape, and the sound differs by priority." |
+| 3 | Tachy | 1.7 s: MEDIUM, HR 150 | "Same rule, other side of the limit." |
+| 4 | Acknowledge | sound stops, banner turns amber, `[ACKNOWLEDGED]`, row in the log | "Acknowledge silences the audio, never the visual. Everything is in the append-only log with the role." |
+| 5 | Tachy again, then Settings → Silence time 30 → Silence | sound stops, banner counts down `[SILENCED - RE-SOUNDS IN 30 s]`, then the alarm **sounds again** | "Silence is time-limited: a nurse who walks away cannot leave the unit quiet (FR-10, SR-02)." |
+| 6 | Irregular | label `IRREGULAR`, no alarm | "Informational: a label, not a treatment trigger." |
+| 7 | PVC | label `PVC`, no alarm | "Premature *and* wide — the width comes from the same detector." |
+| 8 | Asystole | at 2 s `◆ MEDIUM ELECTRODE OFF`, at 4 s `▲ HIGH ASYSTOLE (+ ELECTRODE OFF)`, high pattern | "H10, the rule that matters: a flat trace is ambiguous, so quality cannot suppress the asystole alarm. Both are listed, the highest is on top." |
+| 9 | Lead-off | `◆ MEDIUM ELECTRODE OFF`, HR `---`, trace railed | "Technical alarm, no rate shown: a number from a railed amplifier is not a measurement." |
+| 10 | VF | ~1 s `◆ MEDIUM TACHYCARDIA`, at 3 s `▲ HIGH VENTRICULAR FIBRILLATION` | "The rate comes first, the fibrillation rule then wins. Thresholds checked against twelve real records, not only the generator." |
+| 11 | Freeze, drag the slider | trace stops, title `FROZEN`, alarms keep running | "Five minutes of history (FR-15). Freezing the picture never freezes the monitoring." |
+| 12 | Role → Patient | big HR, plain text `Monitoring - staff have been notified`, no controls, no cause, no grid | "SR-08: the patient sees reassurance, never a diagnosis." |
+| 13 | Role → Nurse | controls back, alarm limits greyed out | "SR-04: a nurse handles alarms, only a physician changes limits." |
+| 14 | Export log (CSV) | file written | "Every event with timestamp, role and value; SR-09." |
+| 15 | `run_all_tests` in the command window | `OK: 150 checks passed.` | "That is the merge gate, including a rehearsal of this exact sequence." |
+
+If asked about real recordings: `patient_browser` (separate window) shows
+PTB-XL patients with the cardiologists' labels beside our analysis, and it flags
+low-voltage records in its banner where the detector under-senses (issue #4).
+
+If something goes wrong on stage: the monitor keeps running without audio
+(`ALARM AUDIO UNAVAILABLE` in the self-test line) and every alarm is visible;
+the appendix is `demo_sequence` + `run_all_tests` output.
+
+### Timing you can quote
+
+Measured on this Mac: one analysis tick (10 s window, FFT, detector, rules,
+alarm, log) is 1.2 ms mean / 2.6 ms p95 / 22 ms max against a 40 ms period.
+Alarm onset: brady 4.5 s, tachy 1.7 s, VF 3.0 s, asystole 4.0 s (after the
+configured timeout), electrode-off 2.0 s.

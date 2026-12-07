@@ -12,7 +12,10 @@ s = app.getState();
 assert(s.role == "physician", 'monitor did not start as physician');
 assert(contains(string(s.footerText), 'SIMULATION'), 'SR-10 banner missing');
 assert(contains(string(s.bannerText), 'MONITORING'), 'banner is not monitoring');
-n = n + 3;
+% SR-05: building the window and painting the first frame is start-up, not a
+% stalled loop; the watchdog is armed after the first frame.
+assert(s.stallCount == 0, 'start-up was counted as a processing stall');
+n = n + 4;
 
 for k = 1:120
     app.tick();
