@@ -8,7 +8,8 @@ addpath(fullfile(root, 'test'));
 
 tests = {@test_config, @test_generator, @test_detector, ...
          @test_asystole, @test_pipeline, @test_noise, @test_quality, ...
-         @test_fiducial, @test_session};
+         @test_fiducial, @test_rhythms, @test_alarm_state, @test_vf, ...
+         @test_supervisor, @test_eventlog};
 
 count = 0;
 for k = 1:numel(tests)

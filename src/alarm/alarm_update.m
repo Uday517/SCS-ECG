@@ -1,59 +1,77 @@
 function [st, events] = alarm_update(st, rhythm, cfg, tNow)
-%ALARM_UPDATE One evaluation cycle of the alarm state machine.
+%ALARM_UPDATE One evaluation of the physiological and quality alarms.
 %   [ST, EVENTS] = ALARM_UPDATE(ST, RHYTHM, CFG, TNOW)
 %
-%   ST is the persistent alarm state; pass struct([]) on the first call.
-%   EVENTS is a cell array of event structs raised in this cycle:
-%       id, cause, priority, t, kind (raised | cleared)
+%   RHYTHM is the deterministic rhythm state produced by RHYTHM_RULES:
+%   label, asystole, vf, hr, quality.
 %
-%   TODO (owner: alarm & supervisor):
-%     - acknowledge/silence transitions and the 120 s re-raise timer (FR-10)
-%     - the 3 s clearing delay (FR-09)
-%     - technical alarms (LEAD_OFF, PANIC) and the safe state (SR-12)
-%     - event log hook (FR-14)
+%   Raised conditions and priorities (Design Specification section 9.2):
+%     asystole, VF         highest priority, never disabled (SR-02)
+%     tachycardia/brady	medium priority, only on a usable signal (FR-07, FR-11)
+%     electrode off        technical, after LEAD_OFF for cfg.lead_off_timeout
+%                          (UC-07); it never masks the asystole alarm (SR-06)
 %
-%   See Design Specification section 9.2.
+%   The clear delay, the acknowledge/silence state and the event list live in
+%   ALARM_APPLY; this function only decides what is true now.
+%
+%   See also ALARM_APPLY, ALARM_ACK, ALARM_SILENCE, ALARM_FAULT.
 
-if nargin < 3 || isempty(cfg),  cfg = config(); end
-if nargin < 4 || isempty(tNow), tNow = 0;      end
+if nargin < 3 || isempty(cfg),  cfg  = config(); end
+if nargin < 4 || isempty(tNow), tNow = 0;        end
+if isempty(st), st = alarm_init(); end
 
-if isempty(st)
-    st = struct('id', 0, 'active', false, 'cause', "", ...
-                'priority', 0, 'acknowledged', false, 'silenced_until', -Inf);
+quality = string(rhythm.quality);
+hr      = rhythm.hr;
+usable  = quality == "GOOD";          % FR-11: no rate alarm on an unusable signal
+if isfield(rhythm, 'cv') && isfinite(rhythm.cv) && rhythm.cv > cfg.vf_rr_cv
+    usable = false;                   % a rate from a chaotic trace is no rate
 end
-events = {};
 
-condition = "";
-priority  = 0;
+conds = struct('cause', {}, 'text', {}, 'priority', {}, 'kind', {});
+
+% SR-02: asystole and VF are the highest priority and are raised on any
+% signal quality, because an absent QRS is an alarm, not a quality event (H10).
 if rhythm.asystole
-    condition = "asystole";        % highest priority (SR-02)
-    priority  = 1;
-elseif ~isnan(rhythm.hr) && rhythm.hr > cfg.hr_high
-    condition = "tachycardia";
-    priority  = 2;
-elseif ~isnan(rhythm.hr) && rhythm.hr < cfg.hr_low
-    condition = "bradycardia";
-    priority  = 2;
+    conds(end+1) = condition("asystole", "ASYSTOLE", ...
+        cfg.prio_asystole, "physiological");
+end
+if rhythm.vf
+    conds(end+1) = condition("vf", "VENTRICULAR FIBRILLATION", ...
+        cfg.prio_vf, "physiological");
 end
 
-if strlength(condition) > 0
-    if ~st.active || st.cause ~= condition
-        st.id             = st.id + 1;
-        st.active         = true;
-        st.cause          = condition;
-        st.priority       = priority;
-        st.acknowledged   = false;
-        st.silenced_until = -Inf;
-        events{end+1} = struct('id', st.id, 'cause', condition, ...
-            'priority', priority, 't', tNow, 'kind', "raised"); %#ok<AGROW>
+% FR-07: rate limits, but only when the rate itself is trustworthy.
+if usable && ~rhythm.asystole && ~rhythm.vf && isfinite(hr)
+    if hr > cfg.hr_high
+        conds(end+1) = condition("tachycardia", ...
+            sprintf("TACHYCARDIA %d bpm", round(hr)), cfg.prio_hr, ...
+            "physiological");
+    elseif hr < cfg.hr_low
+        conds(end+1) = condition("bradycardia", ...
+            sprintf("BRADYCARDIA %d bpm", round(hr)), cfg.prio_hr, ...
+            "physiological");
     end
-elseif st.active
-    events{end+1} = struct('id', st.id, 'cause', st.cause, ...
-        'priority', st.priority, 't', tNow, 'kind', "cleared"); %#ok<AGROW>
-    st.active         = false;
-    st.cause          = "";
-    st.priority       = 0;
-    st.acknowledged   = false;
-    st.silenced_until = -Inf;
 end
+
+% UC-07, SR-01: electrode off is a technical alarm, but only after it has
+% lasted cfg.lead_off_timeout, so a single dropped sample does not alarm.
+if quality == "LEAD_OFF"
+    if isnan(st.leadOffSince)
+        st.leadOffSince = tNow;
+    end
+    if (tNow - st.leadOffSince) >= cfg.lead_off_timeout
+        conds(end+1) = condition("lead_off", "ELECTRODE OFF", ...
+            cfg.prio_lead_off, "technical");
+    end
+else
+    st.leadOffSince = NaN;
+end
+
+[st, events] = alarm_apply(st, conds, "signal", cfg, tNow);
+end
+
+% ----------------------------------------------------------------------
+function c = condition(cause, text, priority, kind)
+c = struct('cause', string(cause), 'text', string(text), ...
+           'priority', priority, 'kind', string(kind));
 end
