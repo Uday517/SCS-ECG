@@ -238,3 +238,27 @@ and it would put a known false-positive into the demonstration.
    out-of-distribution (SR-13).
 6. Issue #9: build the traceability matrix from the requirement tags that are
    now in the code and in the tests.
+
+---
+
+## 5. What the current exercise sheets still ask for (LT08, TL07, lecture 8)
+
+Read together with the two documents that exist, these are the deliverable
+gaps that are **not** software bugs and that this branch does not close:
+
+| Exercise asks for | State in the repository | Where it belongs |
+|---|---|---|
+| Domain model: use cases, use-case texts, UML (use case, sequence, collaboration, activity) | use-case table + four formal texts + one sequence and one collaboration diagram in the specification | `doc/HIS_SCS_Design_Specification.tex` §3–4, §8.5 |
+| Design model for the architecture | module table, interfaces, two state machines, timing budget | specification §8–9 |
+| Classical hazard analysis (FMEA, FTA, ETA) | FMEA, qualitative FTA, ETA and LOPA are present | safety analysis |
+| **STAMP/STPA summary and application** | only named as "future work" (safety analysis, line 629) | safety analysis — **missing** |
+| Safety plan | safety plan section present; the STAMP "system safety plan" checklist (traceability of constraints to code, hazard audit log) is not | safety analysis + issue #9 |
+| Mathematical model for monitoring/analysis | sections 7.1–7.6, now updated to what the code actually does | specification §7 |
+| Updated project plan / estimation | plan exists; effort and schedule were not revised after the demo branch | project plan |
+| Simulink principles (LT08 task 1) | nothing in the repository | team presentation, not the code |
+
+The shortest path to a defensible M3 submission is therefore: (1) add the
+STAMP/STPA section and the control-structure diagram to the safety analysis,
+(2) turn the requirement tags that are now in the code and in the tests into
+the traceability matrix (issue #9), (3) update the project plan's remaining
+effort against what is actually left above.
