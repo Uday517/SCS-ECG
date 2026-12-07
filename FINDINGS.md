@@ -169,8 +169,24 @@ and nobody merged it. Two things to know before it goes in:
    session engine and add the PTB-XL source as a `Source` in the session, not
    as a second monitor.
 
-I did **not** merge it into the demo branch: it is unreviewed, it conflicts,
-and it would put a known false-positive into the demonstration.
+**Update, same day:** I tested the merge in a throwaway worktree instead of
+guessing. It costs four textual conflicts (AGENTS, README, run_all_tests,
+validate_config — all additive, keep both sides) plus one real adaptation:
+`session_record` was written against the old session struct and must reset
+`loopStart`, `tickCount`, `beats`, `rhythm`, `lastBeatT`, the alarm, the audio
+and the freeze cursor. With that, `run_all_tests` is **146 checks, green**, and
+`patient_browser` runs against a real downloaded record. The resolved merge is
+kept as local branch `merge/ptbxl-import-review` (not pushed) so the team can
+review the resolution before it lands.
+
+The false asystole on low-voltage records is **one configuration value, not a
+structural detector problem**: with `qrs_floor` at 5e-4 instead of 2e-3,
+PTB-XL record 1 goes from 3 detected beats to 11 (HR 64 bpm, correct), while
+the synthetic traces do not change at all (12 / 8 / 0 beats for normal /
+bradycardia / asystole, and the noisy-normal case stays at 12). That is issue
+#4's cheapest possible fix, but it is the signal owner's calibration and it
+makes the detector more sensitive, so it belongs in a separate commit with a
+low-voltage record added to the tests — not smuggled into a demo branch.
 
 ### 2.5 Small things
 
