@@ -20,13 +20,14 @@ end
 st = struct();
 st.cfg        = cfg;
 st.scenario   = "normal";
-st.duration   = cfg.history_s;        % FR-15: a full 5 min can be reviewed
+st.duration   = cfg.session_s;        % FR-15 + NFR-02: 30 min without a seam
 st.tick       = cfg.tick_s;
 st.window_s   = cfg.window_s;
 st.display_s  = cfg.display_s;
 st.n          = round(cfg.fs * st.tick);
 
 st.t          = 0;                    % simulated time at the cursor [s]
+st.loopStart  = 0;                    % time of the current playback pass
 st.wallT      = 0;                    % wall clock since start [s]
 st.wallClock  = wallClock;
 st.clock      = tic;

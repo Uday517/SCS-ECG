@@ -1,9 +1,10 @@
-function alarm_audio_stop()
+function alarm_audio_stop(cfg)
 %ALARM_AUDIO_STOP Stop the simulated alarm sound immediately (FR-10).
-%   MATLAB has no handle-based stop for SOUND, so the documented way is to
-%   clear the sound object. Safe to call when nothing is playing.
+%   Safe to call when nothing is playing. The player objects are stopped,
+%   not deleted, so MATLAB's audio callback never fires on a dead object.
 %
-%   See also ALARM_TONE, ALARM_AUDIO_STEP.
+%   See also ALARM_AUDIO_APPLY.
 
-clear sound
+if nargin < 1 || isempty(cfg), cfg = config(); end
+alarm_audio_apply("stop", [], cfg.audio_fs, 0);
 end

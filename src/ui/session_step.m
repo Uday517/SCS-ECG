@@ -35,14 +35,17 @@ if acqOk
     last = numel(st.sig.t);
     idx  = st.pos : min(st.pos + st.n - 1, last);
     if isempty(idx) || st.pos > last
-        st.pos = 1;
-        idx    = 1 : min(st.n, last);
+        % Loop the recording, but keep the clock monotonic: the asystole
+        % timer, the silence timer and the event log may never run backwards.
+        st.loopStart = st.t;
+        st.pos       = 1;
+        idx          = 1 : min(st.n, last);
     end
     if isempty(idx)
         acqOk = false;
     else
         st.pos       = idx(end) + 1;
-        st.t         = st.sig.t(idx(end));
+        st.t         = st.loopStart + st.sig.t(idx(end));
         st.lastDataT = wallNow;            % fresh data arrived (SR-01)
     end
 end
@@ -51,7 +54,7 @@ end
 seg = [];
 if acqOk
     lo  = max(1, idx(end) - cfg.window_s*fs + 1);
-    seg = struct('t',       st.sig.t(lo:idx(end)), ...
+    seg = struct('t',       st.loopStart + st.sig.t(lo:idx(end)), ...
                  'ecg',     st.sig.ecg(lo:idx(end)), ...
                  'quality', st.sig.quality(lo:idx(end)));
 

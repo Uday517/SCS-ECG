@@ -13,6 +13,7 @@ st.scenario = string(name);
 st.sig      = generate_ecg(st.duration, 75, st.scenario, st.cfg);
 st.pos      = 1;
 st.t        = 0;
+st.loopStart = 0;
 st.tickCount = 0;
 
 st.beats     = struct('t_R', zeros(0,1), 'RR', zeros(0,1), 'HR', zeros(0,1), ...
@@ -27,7 +28,7 @@ st.lastDataT = st.wallT;
 
 st.alarm     = alarm_init();
 st.audio     = struct('playing', false, 'priority', 0, 'nextT', 0);
-alarm_audio_stop();
+alarm_audio_stop(st.cfg);
 
 st.freeze     = false;
 st.freezePos  = 0;

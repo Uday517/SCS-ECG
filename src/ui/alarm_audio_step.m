@@ -4,8 +4,8 @@ function [as, action] = alarm_audio_step(as, audible, priority, cfg, tNow)
 %
 %   The sound is decided here, away from the figure, so it can be tested
 %   without an audio device. The caller executes ACTION:
-%     "play"   sound(ACTION.y, ACTION.fs)   - start or repeat the pattern
-%     "stop"   alarm_audio_stop()           - acknowledge or silence
+%     "play"   alarm_audio_apply("play", ACTION.y, ACTION.fs, ACTION.priority)
+%     "stop"   alarm_audio_stop(cfg)        - acknowledge or silence
 %     "none"   nothing to do
 %
 %   The pattern of the highest audible priority repeats until the alarm is

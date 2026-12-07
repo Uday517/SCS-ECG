@@ -14,7 +14,7 @@ for p = 1:3
         numel(y)/cfg.audio_fs, cfg.audio_tone_hz(p), cfg.audio_pulses(p));
     sound(y, cfg.audio_fs);
     pause(numel(y)/cfg.audio_fs + 0.4);
-    alarm_audio_stop();
+    alarm_audio_stop(cfg);
 end
 fprintf('Alarm sound check finished.\n');
 end

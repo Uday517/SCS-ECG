@@ -25,6 +25,7 @@ cfg.display_s            = 5;     % s, visible window of the scrolling monitor
 cfg.tick_s               = 0.04;  % s, one acquisition/analysis/alarm cycle (25 Hz)
 cfg.window_s             = 10;    % s, analysis window handed to the detector
 cfg.history_s            = 300;   % s, scroll-back buffer (FR-15: last 5 minutes)
+cfg.session_s            = 1800;  % s of continuous signal per scenario (NFR-02)
 
 % Alarm manager (FR-07..FR-11, SR-01, SR-02, section 9.2)
 cfg.clear_delay          = 3;     % s, condition must be false this long to clear

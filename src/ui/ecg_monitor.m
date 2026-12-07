@@ -412,12 +412,13 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
         switch f.audio.cmd
             case "play"
                 try
-                    sound(f.audio.y, f.audio.fs);
+                    alarm_audio_apply("play", f.audio.y, f.audio.fs, ...
+                        f.audio.priority);
                 catch
                     % No audio device: the visual alarm is already on screen.
                 end
             case "stop"
-                alarm_audio_stop();
+                alarm_audio_stop(st.cfg);
         end
 
         if strcmpi(p.Results.Visible, 'on'), drawnow limitrate; end
@@ -655,7 +656,7 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
 
     function closeApp()
         if ~isempty(tmr) && isvalid(tmr), stop(tmr); delete(tmr); end
-        alarm_audio_stop();
+        alarm_audio_stop(st.cfg);
         if isvalid(fig), delete(fig); end
     end
 end

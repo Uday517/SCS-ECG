@@ -6,6 +6,6 @@ function st = session_ack(st)
 
 [st.alarm, ev] = alarm_ack(st.alarm, st.t, st.role);
 st.log = event_log_add(st.log, ev, st.role);
-alarm_audio_stop();
+alarm_audio_stop(st.cfg);
 st.audio.playing = false;
 end
