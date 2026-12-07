@@ -44,7 +44,10 @@ Deadline: **22 January 2027, 12:00**. Milestones M1–M6 are in the plan.
 
 ```matlab
 setup            % paths + toolbox check
-run_all_tests    % 16 checks; the merge gate
+run_all_tests    % 130 checks; the merge gate
+demo_sequence    % rehearse the demo: every scenario and the alarm it must produce
+ecg_monitor      % the bedside monitor used for the demonstration
+alarm_sound_check % play the three alarm patterns once
 run_demo         % end-to-end smoke run
 run_demo(true)   % with a plot
 ```

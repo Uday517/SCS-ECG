@@ -1,0 +1,240 @@
+# FINDINGS — review notes after making the demo, 7 Dec 2026
+
+Branch: `feat/demo-ready-monitor`, based on `main` @ `7471a10`.
+Author of this note: the assistant working for Uday.
+
+**Nothing here has been changed in somebody else's file without saying so.**
+The rule for this branch was: build the missing safety functions and the demo
+around the existing modules, do not rewrite a teammate's work, and write down
+what looks wrong so the team can decide together.
+
+---
+
+## 1. What this branch adds (the short version)
+
+| Area | File(s) | Status |
+|---|---|---|
+| Alarm state machine (ack, silence + re-raise, 3 s clear delay, priorities, technical alarms) | `src/alarm/alarm_*.m` | implemented, tested |
+| Safety supervisor (watchdog, stale data, safe state hook) and start-up self-test | `src/alarm/supervisor_step.m`, `src/alarm/self_test.m` | implemented, tested |
+| Event log + CSV export (FR-14, FR-17, SR-09) | `src/alarm/event_log_*.m` | implemented, tested |
+| VF rule (issue #3) | `src/alarm/vf_chaos.m` + `rhythm_rules` | implemented, tested |
+| Irregular / PVC labels (FR-06) | `rhythm_rules` + `qrs_ms` in `detect_qrs` | implemented, tested |
+| Real audible alarm, three patterns by priority | `src/ui/alarm_tone.m`, `alarm_audio_step.m` | implemented, tested |
+| Demo monitor: grid, sweep/gain, roles, freeze/scroll, settings, log | `src/ui/ecg_monitor.m` | implemented, tested headless + screenshots |
+| Scripted demo rehearsal | `src/ui/demo_sequence.m` | implemented, used by `test_demo` |
+| Tests | 9 new files, `run_all_tests` 29 → 130 checks | green |
+
+Run it:
+
+```matlab
+setup
+run_all_tests        % OK: 130 checks passed.
+demo_sequence        % rehearsal: every scenario, expected alarm, timing
+ecg_monitor          % the bedside monitor
+alarm_sound_check    % plays the three alarm patterns once
+```
+
+---
+
+## 2. Problems found — please discuss before M3
+
+Each item names the file, what is wrong, and a suggested fix. Severity is my
+judgement, not a team decision.
+
+### 2.1 Blocking for a clean demo / merge
+
+**(a) `src/ui/ecg_monitor.zip` is a binary in git.** 9.7 kB archive added with
+the ECG_UI merge. `AGENTS.md` rule 5 forbids binary artefacts, and nobody can
+review a zip in a diff. *Suggested:* delete it in a separate commit (git keep
+history) and keep the source `.m` files. I did not delete it — it is someone
+else's file.
+
+**(b) `src/ui/run_tests.m` cannot run.** It calls functions and signatures
+that do not exist in this repository:
+
+| call | what exists |
+|---|---|
+| `ecg_generate(...)` | `generate_ecg(...)` |
+| `classify_rhythm(...)` | `detect_qrs` + `rhythm_rules` |
+| `alarm_init()` | now exists (this branch), but it was not there before |
+| `alarm_step(S, t, ...)` | `alarm_update(st, rhythm, cfg, tNow)` |
+| `alarm_silence(S, 10, L)` | `alarm_silence(st, cfg, tNow, role)` |
+| `default_limits()` | does not exist |
+| `apply_limit_change(...)` | does not exist |
+| `detect_qrs(ecg_generate('nsr',10,2), 250)` | second argument must be a config struct, not 250 |
+| `ecg_generate('nsr_then_asystole', ...)` | no such scenario |
+
+So `run_tests` errors on its first line. It also duplicates what
+`run_all_tests` already does, with different names. *Suggested:* delete it, or
+port the two unique checks (alarm timing over a whole 40 s run, limit-change
+rejection) into `test/` where the merge gate runs them. I ported the equivalent
+checks into `test_alarm_state.m` and they pass.
+
+**(c) Two alarm implementations and two config systems.**
+`src/ui/alarm_step.m` implements the alarm decision with a different state
+struct and different field names (`L.stale_s`, `L.silence_s`, `L.hr_high`), and
+`role_monitor.m` has its *own* `cfg` struct (lines 37-49) with thresholds that
+must stay in step with `config.m` (NFR-05 violation). Two implementations of a
+safety function is exactly what SR-11 asks us not to do: a reviewer cannot
+prove both. *Suggested:* `alarm_step.m` becomes a thin wrapper over
+`alarm_update` or is deleted; `role_monitor` reads `config()`.
+
+**(d) `build_ui.m` scenario names do not exist.** The drop-down offers
+`'normal','tachy','brady','asystole','vf'`, but `generate_ecg` understands
+`"normal","bradycardia","tachycardia","asystole","lead_off"` (now also
+`irregular","pvc","vf","noisy"`). `"tachy"` and `"brady"` fall into the
+`else` branch and generate a **normal rhythm at the spinner rate**, so the two
+named buttons do not do what they say. *Suggested:* use the canonical names,
+or have `generate_ecg` reject an unknown rhythm instead of silently defaulting
+— the second is the safer long-term fix.
+
+**(e) `role_policy.m`: nurse may run scenarios.** `showScenario = true` for
+the nurse, while UC-08 gives scenario selection to the tester/lecturer only.
+Not dangerous in a simulator, but the permission table is a safety artefact
+(SR-04) and should match the specification. *Suggested:* decide whether the
+scenario strip is a tester function or a staff function and update UC-08 or
+the policy, not both.
+
+### 2.2 Safety-relevant behaviour I had to decide
+
+**(f) Acknowledge silences the sound for ever while the condition persists.**
+That is what Design Specification §9.2 says (ACTIVE → ACKNOWLEDGED: "audio
+off"), and I implemented the specification, not my opinion. IEC 60601-1-8-style
+monitors re-arm the sound after an acknowledgement interval, because a nurse
+who acknowledges and walks away has silenced a life-threatening alarm. The
+silence path (`SILENCED → ACTIVE`) does re-arm, so the difference between the
+two buttons is currently "sound never returns" vs "sound returns in 120 s".
+*Suggested:* add `ack_rearm_time` (default 120 s, bounds 30-300) to §7.4 and to
+`config.m`, make ACK behave like SILENCED but keep the alarm in the
+acknowledged state, and re-check the PFD argument. **This is a spec decision,
+so I did not make it silently.**
+
+**(g) `signal_quality` threshold classified a clean bradycardia as POOR.**
+With `quality_mains_ratio = 0.1`, a 45 bpm trace (fewer QRS → less 5-40 Hz
+power) reads as 0.126 and becomes POOR, which (correctly) suppresses the rate
+alarm, so bradycardia would never alarm in the demo. I changed the *config
+value* to 0.5 (measured: normal 0.077, bradycardia 0.126, mains-contaminated
+trace 7.8). The detector itself is untouched. *Suggested:* owner of issue #2
+calibrates this properly on PTB-XL and documents the numbers.
+
+**(h) `preprocess_ecg` is not what the specification says.** §7.3 specifies a
+0.5-40 Hz Butterworth band-pass and a 50 Hz notch; the code uses a causal
+moving-average baseline remover and a 3-point smoother, with a comment saying
+so (issue #1). I did **not** change it: the detector's absolute floor
+(`qrs_floor`) is calibrated against this chain, and swapping the filter without
+re-tuning and re-testing the detector is how a safety function silently
+degrades. *Suggested:* owner of #1 replaces the chain, then re-runs
+`test_detector`, `test_fiducial`, `test_noise` and re-calibrates `qrs_floor`.
+
+**(i) Two different silence semantics in the repository.** `role_monitor.m`
+computes `silencedUntil` itself; `alarm_silence` does it in the alarm manager.
+Only the alarm manager version is on the safety path. *Suggested:* delete the
+duplicate.
+
+**(j) `safety_calcs.m` reproduces the numbers of the safety-analysis
+document.** `run_tests` then asserts `abs(R.pfd_monthly-1.82e-4) < 1e-6`, i.e.
+it checks that the code still prints what the document printed. That proves
+nothing about the device and creates a second source of truth for SIL/PFD
+figures. I did not touch it, but it should not live in `src/` with the product
+code. *Suggested:* move to `doc/` as a worked example, or delete.
+
+### 2.3 Gaps that remain (honest list)
+
+| Requirement | State | Note |
+|---|---|---|
+| FR-16 intervals PR/QRS/QT | not implemented | priority "could"; needs a real delineation algorithm, not a guess |
+| FR-19 advisory classification | stub | `classify_ecg` returns `"unknown"`; the screen says "classifier not trained" instead of inventing a label (issue #6) |
+| FR-20 forecast | not implemented | issue #7, and §7.6 defines it as RR/rhythm, not waveform |
+| FR-02 PTB-XL import | on branch `feat/ptbxl-import`, unmerged | see below |
+| FR-04 nurse may change limits inside the physician range | nurse cannot change limits at all | safer than the spec, but a deviation to record |
+| NFR-02 30 min endurance | not run | `session_step` measured: mean 1.2 ms, p95 2.6 ms, max 22 ms per 40 ms tick |
+| Issue #1, #2, #4 | untouched | signal processing owner |
+| Issue #5 partial | my `ecg_monitor` implements the role views, history, event list | but `build_ui`/`role_monitor` still exist beside it |
+| Issue #6, #7 | untouched | ML owner |
+| Issue #9 traceability | this branch cites requirements in code and tests | a formal matrix is still missing |
+
+### 2.4 The unmerged PTB-XL branch
+
+`origin/feat/ptbxl-import` (29 files, +1236 lines) adds WFDB reading,
+`fetch_ptbxl`, `load_ptbxl`, a patient browser and screenshots. It is good work
+and nobody merged it. Two things to know before it goes in:
+
+1. Its own README text reports **false asystole** on low-voltage PTB-XL records
+   (patients 1, 103, 152, 282, 348, 407, 442): the detector's absolute
+   `qrs_floor` misses small QRS complexes. That is issue #4 (search-back), and
+   it means the PTB-XL route is **not demo-ready** until #4 is fixed. A false
+   ASYSTOLE on a real recording is the one alarm a lecturer will notice.
+2. It modifies `src/ui/live_monitor.m`, which this branch also changed (the
+   session engine). A rebase will conflict; the resolution is to keep the
+   session engine and add the PTB-XL source as a `Source` in the session, not
+   as a second monitor.
+
+I did **not** merge it into the demo branch: it is unreviewed, it conflicts,
+and it would put a known false-positive into the demonstration.
+
+### 2.5 Small things
+
+- `AGENTS.md` says "16 checks", `README.md` said 29. Both now say 130.
+- `doc/screenshots/*.png` are binary artefacts in the PTB-XL branch (1.5 MB).
+  Acceptable as documentation, but they will grow; consider Git LFS or a
+  `docs/` site. (Pre-existing decision, not mine.)
+- `role_monitor.m` line 366 calls `getSeg(cnt, 3*cfg.fs)` inside the beat
+  detector — that is a 3 s scan per sample window, i.e. O(n²) work in the timer
+  callback. Fine at 25 Hz, but it is a latency risk if someone raises the tick
+  rate.
+- `role_monitor.m` `updateAlarm` treats "no beat for 6 s" as `hr = NaN`, which
+  also hides the asystole cause; the alarm manager version in
+  `src/alarm/` does not have that problem.
+- `event_log_table`/`export` were written here; if issue #8 already had an
+  agreed format, use that instead.
+
+---
+
+## 3. Decisions I made that the team should confirm
+
+1. **Alarm priorities** (config, not literals): asystole and VF high; rate
+   limits medium; electrode-off medium; no-signal, stall and self-test failure
+   high. IEEE 60601-1-8 would put lead-off lower, but a monitor that cannot see
+   the patient is a hazard (SR-01), so it alarms above "informational".
+2. **Acknowledge/Silence act on the audible group**, not on one alarm; the
+   state remains per alarm. One press must quiet the unit.
+3. **A rate is only alarmed when the signal is usable and the RR dispersion is
+   plausible** (`vf_rr_cv`): a "heart rate" computed from a fibrillating trace
+   is not a rate. Asystole and VF are never gated by quality (SR-06).
+4. **VF rule:** 2-12 Hz band carries ≥ 70 % of the 0.5-40 Hz power, spectral
+   entropy ≥ 0.70, amplitude ≥ 0.15 mV, at least 3 s of trace. The RR
+   dispersion is reported but not required, because a QRS detector locks onto
+   the dominant fibrillation wave and produces a regular pseudo-rhythm. All
+   thresholds are calibrated on the synthetic generator only.
+5. **Lead-off is modelled as a saturated (±5 mV) trace**, not a zero line,
+   because a zero line is indistinguishable from asystole and the demo must
+   show the two different alarms. The flat-trace-is-asystole case is still
+   tested (H10).
+6. **`self_test` runs at start-up** with the display and sound checks when the
+   figure is visible; a missing audio device does not stop the monitor, it is
+   reported on screen and in the self-test result (FR-18).
+7. **The model generator now knows VF, PVC, irregular and noisy** — this is
+   Chandana's module (`src/signal/`), changed additively because FR-01 and
+   FR-06 need those rhythms and the alarm tests need an oracle. Please review.
+8. **`detect_qrs` now returns `qrs_ms`** (QRS width at 15 % of peak) because
+   the PVC rule in §7.5 needs the width and nothing else provided it. This is
+   Uday's file (commit 1df41e2), so it is in-scope for this branch; the
+   measurement should be reviewed by the signal owner.
+
+---
+
+## 4. What I would do next, in order
+
+1. Decide (f): re-arm the sound after acknowledgement, or keep the spec.
+2. Delete `ecg_monitor.zip`, `run_tests.m`, `alarm_step.m`, `safety_calcs.m`
+   from `src/` (or move the last to `doc/`), and stop `role_monitor` from
+   reading its own config.
+3. Merge `feat/ptbxl-import` **after** issue #4 (search-back), then wire it in
+   as a session source.
+4. Issue #1: replace the pre-processing chain, re-calibrate `qrs_floor`, keep
+   `test_fiducial` green.
+5. Issue #6: train the classifier; the advisory badge is already wired to
+   `classify_ecg` and refuses to display a label when the input is
+   out-of-distribution (SR-13).
+6. Issue #9: build the traceability matrix from the requirement tags that are
+   now in the code and in the tests.

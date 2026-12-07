@@ -15,7 +15,7 @@
 \title{Design Specification\\[2pt]\large ECG Monitoring, Analysis and Visualization Simulator (Medical Digital Twin)\\
 HIS -- Safety Critical Systems, Winter Semester 2026/2027}
 \author{Project team\\[4pt]Uday Kumar Reddy Ramireddy (1691328)\\ Ishika (1691740)\\ Sourabh Chittaranjan Bera (1693786)\\ Zoa Ahmed (1693773)\\ Akanksha Thakur (1691456)\\ Zahra Vora (1694374)\\ Chandana Gangadhar (1691021)\\ Areesha Sayed (1691779)\\[6pt] Supervised by Prof.\ Dr.\ Matthias F.\ Wagner}
-\date{Version 1.0 -- \today}
+\date{Version 1.1 -- \today}
 
 \begin{document}
 \maketitle
@@ -275,15 +275,16 @@ so a single missed or doubled beat does not move the displayed rate. Signal qual
 \toprule
 Condition & Rule (all evaluated on the last 10 beats) & Result\\
 \midrule
-Asystole & no accepted R peak for more than \texttt{asystole\_timeout} (4\,s) & high-priority alarm\\
-Ventricular fibrillation & no stable R peaks and spectral entropy above threshold & high-priority alarm\\
-Bradycardia & median HR $< 50$\,bpm & medium alarm\\
-Tachycardia & median HR $> 120$\,bpm & medium alarm\\
-Irregular rhythm & coefficient of variation $\mathrm{CV}(RR) > 0.15$ & informational\\
-Premature beat & $RR_i < 0.8\,\operatorname{median}(RR)$ and QRS $> 120$\,ms & informational\\
+Asystole & no accepted R peak for more than \texttt{asystole\_timeout} (4\,s), at any signal quality & high-priority alarm\\
+Ventricular fibrillation & the 2--12\,Hz band carries at least \texttt{vf\_band\_frac} (70\,\%) of the 0.5--40\,Hz power, the normalised spectral entropy is at least \texttt{vf\_entropy} (0.70), the peak-to-peak amplitude is at least \texttt{vf\_min\_mv} (0.15\,mV) and at least \texttt{vf\_min\_s} (3\,s) of trace exist & high-priority alarm\\
+Bradycardia & median HR $< 50$\,bpm on a usable signal & medium alarm\\
+Tachycardia & median HR $> 120$\,bpm on a usable signal & medium alarm\\
+Irregular rhythm & coefficient of variation $\mathrm{CV}(RR) > 0.15$ & informational label\\
+Premature beat & $RR_i < 0.8\,\operatorname{median}(RR)$ and QRS width at 15\,\% of the R peak $> 120$\,ms & informational label\\
 \bottomrule
 \end{tabular}
 \end{center}
+Only asystole, VF and the rate limits raise an alarm; irregular rhythm and a premature beat are labels, because neither is a treatment trigger on its own. The RR dispersion is deliberately not part of the VF rule: a QRS detector locks onto the dominant fibrillation wave and produces a regular pseudo-rhythm, so the spectrum, not the RR spread, separates VF from an organised rhythm. The VF thresholds are team defaults calibrated on the synthetic generator; they are not clinical values.
 
 \subsection{Classification and forecasting}
 \paragraph{Features.} Per 10\,s window: RR mean, SD and CV; QRS width and amplitude; P-wave presence; band powers (0.5--4, 4--8, 8--15, 15--40\,Hz); and the normalised raw segment for the deep model.
@@ -394,6 +395,29 @@ Parameter & Default & Allowed range & Unit & Changed by\\
 \texttt{display\_rate} & 10 & $\ge$ 10 & Hz & fixed\\
 \texttt{history\_length} & 300 & $\ge$ 300 & s & fixed\\
 \texttt{confidence\_threshold} & 0.7 & 0.5--0.95 & -- & fixed (advisory only)\\
+\texttt{clear\_delay} & 3 & 0--10 & s & fixed\\
+\texttt{stale\_timeout} & 2 & 0--5 & s & fixed (SR-01)\\
+\texttt{lead\_off\_timeout} & 2 & 0--5 & s & fixed (UC-07)\\
+\texttt{watchdog\_timeout} & 2 & 0--10 & s & fixed (SR-05)\\
+\texttt{display\_s} & 5 & 0--30 & s & fixed (at 25\,mm/s)\\
+\texttt{tick\_s} & 0.04 & 0--0.2 & s & fixed\\
+\texttt{history\_s} & 300 & $\ge$ 300 & s & fixed (FR-15)\\
+\texttt{irregular\_cv} & 0.15 & 0--1 & -- & fixed\\
+\texttt{pvc\_rr\_ratio} & 0.8 & 0--1 & -- & fixed\\
+\texttt{pvc\_qrs\_ms} & 120 & 80--200 & ms & fixed\\
+\texttt{vf\_entropy} & 0.70 & 0--1 & -- & fixed\\
+\texttt{vf\_band\_frac} & 0.70 & 0--1 & -- & fixed\\
+\texttt{vf\_min\_s} & 3 & 1--10 & s & fixed\\
+\texttt{vf\_min\_mv} & 0.15 & $>$ 0 & mV & fixed\\
+\texttt{vf\_rr\_cv} & 0.35 & 0--1 & -- & fixed\\
+\texttt{prio\_asystole}, \texttt{prio\_vf} & 1 & 1 & -- & fixed (SR-02)\\
+\texttt{prio\_no\_signal}, \texttt{prio\_selftest} & 1 & 1--3 & -- & fixed\\
+\texttt{prio\_hr}, \texttt{prio\_lead\_off} & 2 & 1--3 & -- & fixed\\
+\texttt{audio\_fs} & 8000 & $\ge$ 8000 & Hz & fixed\\
+\texttt{audio\_tone\_hz} & 960/660/480 & 100--4000 & Hz & fixed (per priority)\\
+\texttt{audio\_pulses} & 5/3/2 & 1--10 & -- & fixed (per priority)\\
+\texttt{audio\_pulse\_s} & 0.15/0.15/0.12 & $>$ 0 & s & fixed\\
+\texttt{audio\_gap\_s} & 0.10/0.15/0.15 & $\ge$ 0 & s & fixed\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -516,6 +540,7 @@ any $\rightarrow$ CLEARED & condition false for 3\,s & entry in log, banner remo
 \bottomrule
 \end{tabular}
 \end{center}
+Every alarm keeps its own state and its own clear timer, so a technical alarm and a physiological alarm can be present together. As on a real monitor, the \emph{Acknowledge} and \emph{Silence} buttons act on the whole audible group in one press: a nurse must never need two presses to make the unit quiet. The banner always shows the highest-priority alarm and additionally lists the others by name, so acting on one alarm never hides another (SR-06). Technical alarms carry their own priorities: no signal, processor stall and a failed self-test are high, electrode-off is medium.
 
 \subsection{Timing budget}
 \begin{center}
@@ -599,6 +624,8 @@ Settings & limits, sweep speed, gain, lead & physician; nurse within physician r
 \subsection{Alarm presentation}
 Priority is never encoded by colour alone (FR-09): every alarm carries a text label and a shape/icon, and the audio pattern differs by priority. Red = high, yellow = medium, cyan/white = low and informational, following common monitor conventions. The simulation banner is permanently visible (SR-10). The advisory badge of the classifier is visually distinct from the deterministic rhythm label, so a probability is never mistaken for a diagnosis (SR-13).
 
+The audible signal is synthesised, so the demonstration needs no audio file and the pattern is reviewable code. High priority is five pulses at 960\,Hz (150\,ms on, 100\,ms off), medium three at 660\,Hz and low two at 480\,Hz; each pulse is raised-cosine shaped, so it does not click, and the pattern repeats until the alarm is acknowledged, silenced or cleared. The pulse conventions follow IEC~60601-1-8; the sound itself is a simulation, not a certified alarm signal. When the machine has no audio device the monitor still runs, states ``ALARM AUDIO UNAVAILABLE'' in the self-test line and relies on the visual alarm, so nobody believes a silenced speaker is a clear patient.
+
 %=====================================================================
 \section{Traceability}\label{sec:trace}
 \begin{center}
@@ -633,8 +660,8 @@ Each requirement has a verification method (test, inspection, analysis, demonstr
   \item The digital-twin analysis covers classification (must) and forecasting (should); neither is part of the safety path.
   \item Single patient, single lead (lead II) for the first version; further leads are optional.
   \item All numeric defaults are team values stored in \texttt{config.m} and confirmed at milestone M2.
-  \item Open: is an audible alarm required, or is a simulated visual/text indication sufficient?
-  \item Open: which rhythm classes and interactions are mandatory according to the lecture?
+  \item Resolved in v1.1: the audible alarm is required and is implemented as a synthesised pattern per priority, with the visual signal always in parallel (section 9.3).
+  \item Resolved in v1.1: the mandatory rhythm set is the six classes of FR-06 (normal, bradycardia, tachycardia, irregular, PVC present, asystole) plus VF and the two technical conditions electrode-off and no-signal.
 \end{enumerate}
 \clearpage
 \begin{thebibliography}{99}

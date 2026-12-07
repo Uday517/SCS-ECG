@@ -12,12 +12,47 @@ The classifier is **advisory only** and never touches the alarm path.
 ```matlab
 git clone https://github.com/Uday517/SCS-ECG.git
 cd SCS-ECG
-setup            % adds paths, checks toolbox licences
-run_all_tests    % must print "OK: 29 checks passed."
-run_demo         % generate -> detect -> rhythm -> alarm, one line of output
-run_demo(true)   % same, with a plot
-live_monitor     % scrolling monitor: scenario buttons, acknowledge, silence
+setup              % adds paths, checks toolbox licences
+run_all_tests      % must print "OK: 130 checks passed."
+demo_sequence      % rehearsal: every scenario, the alarm it must produce, timing
+ecg_monitor        % the bedside monitor used for the demo (role: physician)
+alarm_sound_check  % plays the three alarm patterns once
+run_demo           % generate -> detect -> rhythm -> alarm, one line of output
+run_demo(true)     % same, with a plot
+live_monitor       % the minimal scrolling monitor from the first UI milestone
 ```
+
+## The demo
+
+`ecg_monitor` is a bedside monitor, not a plot: scrolling trace on the ECG paper
+grid, sweep speed (12.5 / 25 / 50 mm/s) and gain (5 / 10 / 20 mm/mV), heart rate
+from the same beats the alarm uses (SR-07), rhythm and signal quality, an alarm
+banner with priority colour **and** shape, an audible alarm that differs by
+priority, acknowledge and silence, freeze with 5 minutes of scroll-back, a
+simulated role login (physician / nurse / paramedic / patient / relative), a
+start-up self-test, settings with validation, and an append-only event log with
+CSV export.
+
+The scenario buttons at the bottom are the simulation harness (UC-08):
+
+| Button | What happens | Expected on screen |
+|---|---|---|
+| Normal | sinus, 75 bpm | green banner, no alarm |
+| Brady | 45 bpm | MEDIUM bradycardia after ~4 s, medium-priority sound |
+| Tachy | 150 bpm | MEDIUM tachycardia, medium-priority sound |
+| Irregular | RR modulated, CV ≈ 0.2 | label "IRREGULAR", no alarm |
+| PVC | every 5th beat premature and wide | label "PVC", no alarm |
+| VF | 2-10 Hz fibrillation | HIGH VF within ~3 s (a rate alarm may appear first) |
+| Asystole | flat line | HIGH ASYSTOLE after 4 s, plus ELECTRODE OFF (H10) |
+| Lead-off | saturated ±5 mV | MEDIUM ELECTRODE OFF, no rate shown |
+| Noisy | mains contamination | signal POOR, rate alarms suppressed (FR-11) |
+
+`demo_sequence` runs exactly this table through the real engine and fails if a
+scenario does not behave, so "is the demo ready?" is a command, not an opinion.
+Before the presentation run `alarm_sound_check` once with the room's volume.
+
+Running the monitor, and the review of what is still wrong in the repository,
+are in [`FINDINGS.md`](FINDINGS.md).
 
 ## Install (MATLAB and toolboxes)
 
@@ -48,29 +83,34 @@ Do not save `.mlx`/`.mat` from Online into the repo: Online is often a newer rel
 Everything outstanding is tracked as a GitHub issue:
 **https://github.com/Uday517/SCS-ECG/issues**
 
-| Area | Issues | Suggested owner |
-|---|---|---|
-| Signal | #1 band-pass, #2 quality indices, #3 VF, #4 search-back | Zahra |
-| UI | #5 role views, history, events | Areesha |
-| ML | #6 classifier, #7 forecasting | Zoa (module currently unowned) |
-| Alarm | #8 event log + export | Uday |
-| QA | #9 traceability + test report | Ishika |
+| Area | Issues | Suggested owner | In `feat/demo-ready-monitor` |
+|---|---|---|---|
+| Signal | #1 band-pass, #2 quality indices, #3 VF, #4 search-back | Zahra | #3 done (VF rule + scenario); #1, #2, #4 open; mains threshold recalibrated |
+| UI | #5 role views, history, events | Areesha | done in `ecg_monitor`; the older `build_ui`/`role_monitor` still exist |
+| ML | #6 classifier, #7 forecasting | Zoa (module currently unowned) | open; the advisory badge shows "not trained" |
+| Alarm | #8 event log + export | Uday | done (log, CSV export, ack/silence, supervisor, self-test) |
+| QA | #9 traceability + test report | Ishika | tests 29 → 130; the matrix is still missing |
 
 Pick an issue, comment "taking this", branch as `feat/<short-name>`, open a PR.
+Known problems found while building the demo are in [`FINDINGS.md`](FINDINGS.md).
 
 ## Layout
 
 ```
 doc/        plan, literature review, design specification, safety analysis, briefing
-src/signal      ECG generator, PTB-XL import
-src/processing  filters, QRS detection, heart rate, signal quality
-src/alarm       rhythm rules, alarm state machine, supervisor (watchdog, self-test)
-src/ui          role-based interface
+src/signal      ECG generator (normal, brady, tachy, irregular, PVC, VF, asystole, noisy, lead-off)
+src/processing  filters, QRS detection (with QRS width), heart rate, signal quality
+src/alarm       rhythm rules, alarm state machine, supervisor (watchdog, self-test), event log
+src/ui          the demo monitor (ecg_monitor), audio alarm, role/access policy, session engine
 src/ml          advisory classifier and forecaster
 src/config      config.m — every threshold lives here (NFR-05)
 test/           checks run by run_all_tests
 data/           download instructions only; no data in git
 ```
+
+The screen is `ecg_monitor`; it renders what `session_*` returns, so the whole
+loop can be tested without a figure. `alarm_tone`/`alarm_audio_step` decide the
+sound without touching an audio device, which is how the alarm noise is tested.
 
 ## Interfaces (do not change without updating the specification)
 
