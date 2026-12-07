@@ -46,11 +46,13 @@ cfg.irregular_cv         = 0.15;  % CV(RR) above this -> irregular rhythm
 cfg.pvc_rr_ratio         = 0.8;   % RR_i < ratio * median(RR) -> premature
 cfg.pvc_qrs_ms           = 120;   % ms, wide QRS supports a PVC
 cfg.vf_rr_cv             = 0.35;  % RR dispersion above which a rate is not a rate
-cfg.vf_entropy           = 0.70;  % normalised spectral entropy, 0..1
-cfg.vf_band_frac         = 0.70;  % 2-12 Hz share of the 0.5-40 Hz power
+cfg.vf_entropy           = 0.70;  % spectral entropy, reported, not a criterion
+cfg.vf_band_frac         = 0.85;  % 2-12 Hz share of the 0.5-40 Hz power
 cfg.vf_min_s             = 3;     % s of trace needed before calling VF
 cfg.vf_band_hz           = [2 12];% Hz, band that carries fibrillation waves
 cfg.vf_min_mv            = 0.15;  % p-p below this is a flat line, not VF
+cfg.low_voltage_mv       = 0.8;   % p-p below which a recording may be under-sensed
+                                  % (measured: 0.63 mV PTB-XL record -> 3 of 11 beats)
 
 % Audible alarm (FR-09, section 9.3). Pattern per priority is simulated from
 % the pulse conventions of IEC 60601-1-8; it is not a certified alarm sound.

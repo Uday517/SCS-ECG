@@ -10,8 +10,10 @@ function [vf, idx] = vf_chaos(seg, beats, cfg)
 %                    CV(RR) above cfg.vf_rr_cv. This is the "no stable R
 %                    peaks" half of the rule.
 %     IDX.entropy    normalised spectral entropy of the 2-12 Hz band, 0..1.
-%                    A sinus rhythm is a line spectrum (low entropy); a
-%                    fibrillating trace spreads its energy over the band.
+%                    Reported for the record, not used as a criterion: on
+%                    twelve real PTB-XL records it reaches 0.89, above the
+%                    0.86 of the synthetic VF trace, so it does not separate
+%                    the two (FINDINGS.md, 7 Dec).
 %     IDX.bandFrac   share of the 0.5-40 Hz power that falls inside the
 %                    2-12 Hz band. Fibrillation waves live there; 50 Hz
 %                    artefact does not, which separates VF from a noisy
@@ -62,11 +64,11 @@ idx.bandFrac = sum(band) / total;
 raw        = seg.ecg(:);
 idx.baseline = mean(abs(raw - median(raw)) < 0.1 * max(idx.amp, eps));
 
-% The RR dispersion is reported but deliberately not required: a QRS
-% detector locks onto the dominant fibrillation wave and produces a fairly
-% regular pseudo-rhythm, so "no stable R peaks" cannot be the discriminator.
-% The spectrum can: an organised rhythm puts most of its energy outside the
-% 2-12 Hz band (sharp QRS harmonics), fibrillation puts it inside.
-vf = idx.amp >= cfg.vf_min_mv && idx.entropy >= cfg.vf_entropy && ...
-     idx.bandFrac >= cfg.vf_band_frac;
+% Neither the RR dispersion nor the entropy is the discriminator: a detector
+% locks onto the dominant fibrillation wave (regular pseudo-rhythm), and real
+% records reach high entropy too. The band share is: on twelve PTB-XL records
+% the 2-12 Hz share stays at or below 0.70, while a fibrillating trace puts
+% 0.99 of its 0.5-40 Hz power there. cfg.vf_band_frac = 0.85 sits between
+% them with margin on both sides.
+vf = idx.amp >= cfg.vf_min_mv && idx.bandFrac >= cfg.vf_band_frac;
 end

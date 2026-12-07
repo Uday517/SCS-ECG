@@ -30,6 +30,20 @@ for name = ["normal", "bradycardia", "tachycardia", "irregular", "pvc"]
     n = n + 1;
 end
 
+% A sinus rhythm with large slow waves - the spectral shape a real record
+% has - must not be called VF. This is the case that broke the first version
+% of the rule on PTB-XL record 1: 0.70 of the band, entropy 0.77.
+[s, ~] = generate_ecg(10, 75, "normal", cfg);
+s.ecg = s.ecg + 0.20 * sin(2*pi*3*s.t);
+s.quality = repmat(signal_quality(s.ecg, cfg), numel(s.t), 1);
+b = detect_qrs(s, cfg);
+[~, idx] = vf_chaos(s, b, cfg);
+assert(~rhythm_rules(b, cfg, s.t(end), NaN, s).vf, ...
+    sprintf('slow-wave sinus rhythm classified as VF (band share %.2f)', ...
+    idx.bandFrac));
+assert(idx.bandFrac < cfg.vf_band_frac, 'regression case is no longer near the threshold');
+n = n + 2;
+
 % A short strip cannot be VF: not enough evidence.
 [s, ~] = generate_ecg(1, 75, "vf", cfg);
 b = detect_qrs(s, cfg);

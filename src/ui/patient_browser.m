@@ -332,7 +332,18 @@ if nargout == 0, clear app; end
             'Grid: %g mm/s, %g mm/mV (big square %g s x %g mV).'], ...
             cur.beats.n, cur.info.lead, cfg.sweep_speed, cfg.gain, ...
             cfg.paper_major_mm / cfg.sweep_speed, major);
-        setBanner('REVIEW MODE - press Play to run it on the monitor', GREY);
+        if cur.lowVoltage
+            % Issue #4: the detector's absolute floor can miss low-voltage
+            % beats, which would otherwise look like a clinical finding.
+            caption.Text = [char(caption.Text) sprintf( ...
+                '\nLOW VOLTAGE record (%.2f mV p-p): the detector may under-sense it.', ...
+                cur.voltage)];
+            setBanner(sprintf(['REVIEW MODE - LOW VOLTAGE %.2f mV p-p: ' ...
+                'the detector may under-sense this record (issue #4)'], ...
+                cur.voltage), YELLOW);
+        else
+            setBanner('REVIEW MODE - press Play to run it on the monitor', GREY);
+        end
     end
 
     % ---- live playback (the monitor engine) ---------------------------

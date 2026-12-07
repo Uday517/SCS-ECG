@@ -91,6 +91,9 @@ n = n + 1;
 assert(r.rhythm.label == "normal" && r.beats.n == beats.n, ...
     'review analysis differs from the pipeline');
 n = n + 1;
+assert(~r.lowVoltage && r.voltage > cfg.low_voltage_mv, ...
+    'a full-amplitude record was flagged as low voltage');
+n = n + 1;
 
 % ---- session playback --------------------------------------------------
 st = session_init(cfg);
