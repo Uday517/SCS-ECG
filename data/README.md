@@ -20,12 +20,16 @@ Patient recordings come from PhysioNet: <https://physionet.org/content/ptb-xl/1.
 Base MATLAB plus the Signal Processing Toolbox are enough; no WFDB toolbox is needed.
 
 ```matlab
-fetch_ptbxl              % metadata + record 1 into data/ptbxl/ (about 7 MB)
-fetch_ptbxl(1:20)        % more records, 120 kB each
+demo_fetch               % the demonstration set: 6 records + local cache, one time
+fetch_ptbxl(1:20)        % any other records, 120 kB each
 [s, info] = load_ptbxl(1);   % lead II in mV at 250 Hz, same struct as generate_ecg
-beats = detect_qrs(s);
-live_monitor             % then press "PTB-XL record"
+ecg_monitor              % the monitor; it reads the cache, never the network
 ```
+
+`demo_fetch` is all the demonstration needs. It writes `data/ptbxl/` and one
+cache file `data/cache/demo_signals.mat`; both are git-ignored. After it has run
+once, the monitor opens and switches patients without touching the disk or the
+network, and `patient_browser` downloads only records you ask for.
 
 | Function | Does |
 |---|---|

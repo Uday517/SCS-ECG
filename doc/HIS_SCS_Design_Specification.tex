@@ -64,8 +64,8 @@ User & Needs & Permissions\\
 Physician & Full clinical view, configure limits, review history, annotate, export & Full access incl.\ alarm limits within absolute safety bounds\\
 Nurse & Continuous monitoring, quick alarm handling & View, acknowledge and silence alarms, adjust limits only within physician-defined range\\
 Patient & Simple, reassuring status information & Read-only simplified view; no alarm settings; no clinical interpretation\\
-Paramedic & Fast, robust rhythm information in the field & Read-only monitor view with classification result; no configuration\\
-Relative / layperson & Reassurance without clinical interpretation & Read-only simplified status, no alarm details\\
+Paramedic / rescue team & Fast, robust rhythm information in the field & Monitor view with the classification result; can acknowledge, cannot silence or configure\\
+Patient and relatives & Reassurance without clinical interpretation & One read-only simplified screen for both; no alarm details, no dataset label, no controls\\
 Tester / lecturer & Demonstrate behaviour in simulated situations & Select simulated rhythm and faults\\
 \bottomrule
 \end{tabular}
@@ -300,7 +300,7 @@ Only asystole, VF and the rate limits raise an alarm; irregular rhythm and a pre
   \item Single lead (lead II), 250\,Hz, 10\,s windows; multi-lead reconstruction is out of scope.
   \item Noise is additive and modelled (baseline wander, mains, white noise, electrode-off); real motion artefacts are approximated, not reproduced.
   \item The rhythm is stationary within one scenario, so rules can work on a 10-beat window.
-  \item PTB-XL labels are taken as ground truth; no clinical adjudication is performed.
+  \item PTB-XL labels are taken as ground truth; no clinical adjudication is performed. The demonstration set is six real PTB-XL records plus two generated arrhythmias, because PTB-XL contains neither asystole nor ventricular fibrillation; the two generated entries are labelled as such on screen.
   \item No patient-specific calibration: one model serves all simulated patients.
   \item Classification is restricted to the five PTB-XL superclasses; forecasting is restricted to RR and rhythm, not to the waveform.
   \item The statistical layer is advisory and outside the safety path; its failures change information, never alarms.
@@ -347,7 +347,7 @@ The system is a single Matlab process built as a pipeline with an explicit safet
 \toprule
 Module & Responsibility & Inputs $\rightarrow$ outputs & Safety path\\
 \midrule
-SignalSource & Generate synthetic rhythms; load PTB-XL records; inject noise and electrode-off & scenario $\rightarrow$ samples & yes (data integrity)\\
+SignalSource & Generate synthetic rhythms; load recorded PTB-XL patients from the local cache; inject noise and electrode-off & scenario or patient $\rightarrow$ samples & yes (data integrity)\\
 Processing & Band-pass 0.5--40\,Hz, 50\,Hz notch, QRS detection, RR/HR, signal quality & samples $\rightarrow$ beats, HR, quality & yes\\
 RhythmAnalysis & Deterministic rhythm rules (normal, brady, tachy, irregular, PVC, asystole, VF) & beats, HR, quality $\rightarrow$ rhythm state & yes (rules only)\\
 ML classifier / forecaster & Advisory classification and 2\,s forecast of the twin & features $\rightarrow$ class, confidence, forecast & no\\
@@ -619,8 +619,8 @@ Settings & limits, sweep speed, gain, lead & physician; nurse within physician r
 \begin{itemize}[noitemsep]
   \item \textbf{Physician:} full clinical view, all controls, history, intervals, event log, export.
   \item \textbf{Nurse:} waveform, HR, alarm handling, silence/acknowledge, limits only inside the physician-set range.
-  \item \textbf{Paramedic:} read-only monitor view plus the advisory classification; no configuration (field use, gloves, one-handed operation).
-  \item \textbf{Patient and relative:} large HR, plain-language status, no alarm details and no controls (SR-08).
+  \item \textbf{Paramedic / rescue team:} monitor view plus the advisory classification, acknowledge only; silencing is withheld so the sound returns by itself in the field (gloves, one-handed operation).
+  \item \textbf{Patient and relatives:} one screen for both, large HR, plain-language status, no alarm details and no controls (SR-08).
 \end{itemize}
 
 \subsection{Alarm presentation}

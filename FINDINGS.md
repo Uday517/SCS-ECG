@@ -16,25 +16,25 @@ what looks wrong so the team can decide together.
 |---|---|---|
 | Alarm state machine (ack, silence + re-raise, 3 s clear delay, priorities, technical alarms) | `src/alarm/alarm_*.m` | implemented, tested |
 | Safety supervisor (watchdog, stale data, safe state hook) and start-up self-test | `src/alarm/supervisor_step.m`, `src/alarm/self_test.m` | implemented, tested |
-| Event log + CSV export (FR-14, FR-17, SR-09) | `src/alarm/event_log_*.m` | implemented, tested |
-| VF rule (issue #3) | `src/alarm/vf_chaos.m` + `rhythm_rules` | implemented, tested |
+| Event log + CSV export with patient context (FR-14, FR-17, SR-09) | `src/alarm/event_log_*.m` | implemented, tested |
+| VF rule (issue #3), calibrated on real records | `src/alarm/vf_chaos.m` + `rhythm_rules` | implemented, tested |
 | Irregular / PVC labels (FR-06) | `rhythm_rules` + `qrs_ms` in `detect_qrs` | implemented, tested |
 | Real audible alarm, three patterns by priority | `src/ui/alarm_tone.m`, `alarm_audio_step.m` | implemented, tested |
-| Demo monitor: grid, sweep/gain, roles, freeze/scroll, settings, log | `src/ui/ecg_monitor.m` | implemented, tested headless + screenshots |
-| Scripted demo rehearsal | `src/ui/demo_sequence.m` | implemented, used by `test_demo` |
-| Tests | 9 new files, `run_all_tests` 29 → 130 checks | green |
+| Monitor on real patients: list, roles, ack/silence, freeze/scroll, log, export | `src/ui/ecg_monitor.m` | implemented, tested headless + screenshots |
+| Curated PTB-XL demonstration set, local cache, offline start-up | `src/signal/demo_*.m` | implemented, tested |
+| PTB-XL import, WFDB reader, review browser (Sourabh's branch) | `src/signal/read_wfdb.m`, `load_ptbxl`, `patient_browser` | merged, tested |
+| Tests | 12 new files, `run_all_tests` 29 -> 174 checks | green |
 
 Run it:
 
 ```matlab
 setup
-run_all_tests        % OK: 130 checks passed.
-demo_sequence        % rehearsal: every scenario, expected alarm, timing
-ecg_monitor          % the bedside monitor
+demo_fetch           % one time, needs network
+run_all_tests        % OK: 174 checks passed.
+ecg_monitor          % the bedside monitor, real patients
+patient_browser      % review the whole dataset
 alarm_sound_check    % plays the three alarm patterns once
 ```
-
----
 
 ## 2. Problems found — please discuss before M3
 

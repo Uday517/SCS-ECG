@@ -9,98 +9,86 @@ The classifier is **advisory only** and never touches the alarm path.
 
 ## Quick start
 
+One-time data setup (needs network, ~1.5 MB), then everything is local:
+
 ```matlab
 git clone https://github.com/Uday517/SCS-ECG.git
 cd SCS-ECG
-setup              % adds paths, checks toolbox licences
-run_all_tests      % must print "OK: 150 checks passed."
-demo_sequence      % rehearsal: every scenario, the alarm it must produce, timing
-ecg_monitor        % the bedside monitor used for the demo (role: physician)
-alarm_sound_check  % plays the three alarm patterns once
-run_demo           % generate -> detect -> rhythm -> alarm, one line of output
-run_demo(true)     % same, with a plot
-live_monitor       % the minimal scrolling monitor from the first UI milestone
-fetch_ptbxl        % download PTB-XL metadata + one patient record (data/README.md)
-patient_browser    % review real patients: filter, labels, play on the session engine
+setup              % paths + toolbox licences
+demo_fetch         % download the demonstration records and build the local cache
 ```
 
-## The demo
+Then, without any network:
 
-`ecg_monitor` is a bedside monitor, not a plot: scrolling trace on the ECG paper
-grid, sweep speed (12.5 / 25 / 50 mm/s) and gain (5 / 10 / 20 mm/mV), heart rate
-from the same beats the alarm uses (SR-07), rhythm and signal quality, an alarm
-banner with priority colour **and** shape, an audible alarm that differs by
-priority, acknowledge and silence, freeze with 5 minutes of scroll-back, a
-simulated role login (physician / nurse / paramedic / patient / relative), a
-start-up self-test, settings with validation, and an append-only event log with
-CSV export.
+```matlab
+run_all_tests      % must print "OK: 174 checks passed."
+ecg_monitor        % the monitor: patient list, real recordings, alarms
+demo_sequence      % engine rehearsal: every rhythm, including asystole and VF
+alarm_sound_check  % plays the three alarm patterns once
+run_demo           % one-line pipeline smoke run
+```
 
-The scenario buttons at the bottom are the simulation harness (UC-08):
+`demo_fetch` stores PTB-XL records in `data/ptbxl/` and a single cache file in
+`data/cache/` (both git-ignored). After that the monitor reads only local files:
+no download, no CSV parsing, no re-sampling at start-up or when switching
+patients.
 
-| Button | What happens | Expected on screen |
+## The demo: a monitor on real patients
+
+`ecg_monitor` is a bedside monitor driven by recorded patients, not a scenario
+generator. The physician picks a patient on the left; the alarm fires from that
+recording on its own. The dataset's cardiologist label is shown beside what the
+deterministic chain concludes, and it never reaches the alarm path (SR-11).
+
+| Patient (PTB-XL) | Dataset says | Monitor does |
 |---|---|---|
-| Normal | sinus, 75 bpm | green banner, no alarm |
-| Brady | 45 bpm | MEDIUM bradycardia after ~4 s, medium-priority sound |
-| Tachy | 150 bpm | MEDIUM tachycardia, medium-priority sound |
-| Irregular | RR modulated, CV ≈ 0.2 | label "IRREGULAR", no alarm |
-| PVC | every 5th beat premature and wide | label "PVC", no alarm |
-| VF | 2-10 Hz fibrillation | HIGH VF within ~3 s (a rate alarm may appear first) |
-| Asystole | flat line | HIGH ASYSTOLE after 4 s, plus ELECTRODE OFF (H10) |
-| Lead-off | saturated ±5 mV | MEDIUM ELECTRODE OFF, no rate shown |
-| Noisy | mains contamination | signal POOR, rate alarms suppressed (FR-11) |
+| #9744 normal sinus rhythm | NORM, SR | 68 bpm, no alarm |
+| #9010 sinus rhythm at the limit | NORM, SR | 51 bpm, no alarm; raise the low limit and it alarms |
+| #2 sinus bradycardia | NORM, SBRAD | 45 bpm, **MEDIUM** bradycardia, audible |
+| #10016 sinus tachycardia | NORM, STACH | 106 bpm, no alarm: the high limit is 120 |
+| #17516 PAC with sinus tachycardia | PAC, STACH | irregular label, no alarm (below the rate limit) |
+| #17 rapid atrial fibrillation | AFLT, AFIB | 156 bpm, **MEDIUM** tachycardia, audible |
+| asystole (simulated) | no PTB-XL record | **HIGH** asystole after 4 s, with electrode-off in parallel (H10) |
+| VF (simulated) | no PTB-XL record | **HIGH** fibrillation after 3 s |
 
-`demo_sequence` runs exactly this table through the real engine and fails if a
-scenario does not behave, so "is the demo ready?" is a command, not an opinion.
-Before the presentation run `alarm_sound_check` once with the room's volume.
-The **Silence time** field in Settings lets the physician shorten the 120 s
-silence (30-300 s, FR-10) so the automatic re-raise can be shown on stage: set
-it to 30, press Silence, and the banner counts down and sounds again.
+PTB-XL contains no asystole and no VF, so those two entries are generated and
+labelled "sim" in the list. Records that the detector under-senses (low voltage,
+issue #4) are excluded from the set on purpose; the review browser still shows
+them with a warning.
 
-`README.md` §"Demo runbook" has the press-by-press script.
+### Roles (one screen, four rights)
 
-Running the monitor, and the review of what is still wrong in the repository,
-are in [`FINDINGS.md`](FINDINGS.md).
-## Scenarios (screenshots)
+| Role | Can | Cannot |
+|---|---|---|
+| Physician | navigate patients, acknowledge, silence, freeze/scroll, change limits, sweep, gain, export | — |
+| Nurse | acknowledge, silence, freeze/scroll, sweep, gain, export the log | change alarm limits (SR-04), change patient |
+| Rescue | acknowledge | silence, configure, export, change patient (field rule: the sound must come back) |
+| Patient / relative | look | everything else; no cause, no dataset label, no controls (SR-08) |
 
-Captured on MATLAB R2026b. They are in [`doc/screenshots/`](doc/screenshots/);
-they were taken from `live_monitor`, `role_monitor` and `patient_browser`, so the
-`ecg_monitor` screen looks different (see "The demo" above).
+The CSV export carries the patient, record id, heart rate and rhythm at every
+event, so a nurse's acknowledgement is auditable outside the screen (FR-14, FR-17).
 
-### Synthetic scenarios: `live_monitor`
+### Speed (measured on this Mac, R2026b)
 
-| Normal (75 bpm, no alarm) | Bradycardia (45 bpm, medium priority) |
+| Operation | Time |
 |---|---|
-| ![Normal](doc/screenshots/monitor_normal.png) | ![Bradycardia](doc/screenshots/monitor_bradycardia.png) |
-| **Tachycardia (150 bpm, medium priority)** | **Asystole (flat line, high priority)** |
-| ![Tachycardia](doc/screenshots/monitor_tachycardia.png) | ![Asystole](doc/screenshots/monitor_asystole.png) |
-| **Lead-off** | |
-| ![Lead-off](doc/screenshots/monitor_lead_off.png) | This screenshot predates the technical alarm: electrode-off is now a MEDIUM alarm of its own, listed next to the asystole alarm. |
+| open the monitor (cold, visible) | 3.9 s, almost all of it MATLAB's first figure |
+| switch patient | 8-17 ms |
+| one analysis tick (10 s window, FFT, detector, rules, alarms, log) | 1.2 ms mean, 2.6 ms p95 |
+| one rendered frame at 25 Hz | ~13 ms, 33 % of the 40 ms period |
 
-### Real patients (PTB-XL): `patient_browser`
+## Review browser: all 21,799 PTB-XL patients
 
-| Patient 3: normal sinus rhythm, no alarm | Patient 2: sinus bradycardia, 46 bpm |
-|---|---|
-| ![Patient 3](doc/screenshots/patient_normal.png) | ![Patient 2](doc/screenshots/patient_bradycardia.png) |
-| **Patient 351: atrial fibrillation, 158 bpm** | **Patient 17: atrial flutter, 140 bpm** |
-| ![Patient 351](doc/screenshots/patient_atrial_fibrillation.png) | ![Patient 17](doc/screenshots/patient_atrial_flutter.png) |
-| **Patient 1: false asystole alarm** | **Review mode, filtered to atrial fibrillation** |
-| ![Patient 1](doc/screenshots/patient_false_asystole.png) | ![Review](doc/screenshots/patient_review_afib_filter.png) |
+`patient_browser` is the offline review tool, separate from the bedside monitor:
+search and filter the whole dataset, 12 leads, the cardiologists' findings beside
+our analysis, and Play to run the selected record through the same engine. It
+flags records below `cfg.low_voltage_mv` because the detector can under-sense
+them (issue #4) — that warning is the difference between a limitation and a
+false diagnosis.
 
-Patient 1 is a normal ECG with low voltage (LVOLT). The detector's absolute
-`qrs_floor` misses its beats (3 of 11 in that record), so the rate reads `--`
-and the rhythm label stays "unknown"; PTB-XL patients 103, 152, 282, 348, 407
-and 442 behave the same way. `patient_browser` flags any record below
-`cfg.low_voltage_mv` in its banner, so an under-sensed recording cannot be
-mistaken for a clinical finding. This is issue #4 (search-back), and it is why
-the demo story uses the synthetic generator: every rhythm on the demo screen is
-the one the generator was asked for.
-
-Getting that fix right is not "lower one number": dropping `qrs_floor` from
-2e-3 to 5e-4 recovers the low-voltage beats, but on a 0.1 mV noise-only trace
-it also turns 1 false beat into 44, which would mask a real asystole. The
-signal owner needs a relative threshold (search-back / noise-relative floor)
-validated on MIT-BIH, not a new constant (FINDINGS.md §2.4).
-
+```matlab
+patient_browser          % opens with record 1; missing records download on demand
+```
 
 ## Install (MATLAB and toolboxes)
 
@@ -249,51 +237,49 @@ do not change interfaces, run the tests, keep the diff small.**
 Roles are a division of *attention*, not of responsibility: everyone must be able
 to explain the whole pipeline, the SIL argument and the estimate.
 
-## Demo runbook (10 minutes)
+## Demo runbook (8 minutes)
 
-Pre-flight, in this order. Do it once before the room fills.
+Pre-flight, once, before the room fills:
 
 ```matlab
 setup
-run_all_tests        % 150 checks; if this is red, fix it, do not demo
-alarm_sound_check    % hear all three patterns, set the speaker volume
-demo_sequence        % rehearse: prints what each scenario must produce
-close all            % then open the monitor
+run_all_tests        % 174 checks; if red, fix it, do not demo
+alarm_sound_check    % hear the three patterns, set the volume
+demo_fetch           % only if this machine has no data yet
+close all
 ecg_monitor
 ```
 
-`ecg_monitor` takes a few seconds to open on a cold MATLAB (window, self-test,
-first grid). It opens as **Physician**; the self-test line must be green.
+The monitor opens as **Physician**. The self-test line must be green and the
+patient list must be populated (if it says "PTB-XL not cached", run `demo_fetch`).
 
-| # | Press | You should see (and hear) | Say |
+| # | Do | On screen / in the room | Say |
 |---|---|---|---|
-| 1 | Normal | 75 bpm, green banner, no sound | "One deterministic chain: filter, detect, rate, rules. The classifier is advisory and cannot touch the alarm." |
-| 2 | Brady | after ~4.5 s: `◆ MEDIUM BRADYCARDIA 45 BPM`, medium pattern | "The rate crosses the low limit; the alarm names the cause, the priority is a colour *and* a shape, and the sound differs by priority." |
-| 3 | Tachy | 1.7 s: MEDIUM, HR 150 | "Same rule, other side of the limit." |
-| 4 | Acknowledge | sound stops, banner turns amber, `[ACKNOWLEDGED]`, row in the log | "Acknowledge silences the audio, never the visual. Everything is in the append-only log with the role." |
-| 5 | Tachy again, then Settings → Silence time 30 → Silence | sound stops, banner counts down `[SILENCED - RE-SOUNDS IN 30 s]`, then the alarm **sounds again** | "Silence is time-limited: a nurse who walks away cannot leave the unit quiet (FR-10, SR-02)." |
-| 6 | Irregular | label `IRREGULAR`, no alarm | "Informational: a label, not a treatment trigger." |
-| 7 | PVC | label `PVC`, no alarm | "Premature *and* wide — the width comes from the same detector." |
-| 8 | Asystole | at 2 s `◆ MEDIUM ELECTRODE OFF`, at 4 s `▲ HIGH ASYSTOLE (+ ELECTRODE OFF)`, high pattern | "H10, the rule that matters: a flat trace is ambiguous, so quality cannot suppress the asystole alarm. Both are listed, the highest is on top." |
-| 9 | Lead-off | `◆ MEDIUM ELECTRODE OFF`, HR `---`, trace railed | "Technical alarm, no rate shown: a number from a railed amplifier is not a measurement." |
-| 10 | VF | ~1 s `◆ MEDIUM TACHYCARDIA`, at 3 s `▲ HIGH VENTRICULAR FIBRILLATION` | "The rate comes first, the fibrillation rule then wins. Thresholds checked against twelve real records, not only the generator." |
-| 11 | Freeze, drag the slider | trace stops, title `FROZEN`, alarms keep running | "Five minutes of history (FR-15). Freezing the picture never freezes the monitoring." |
-| 12 | Role → Patient | big HR, plain text `Monitoring - staff have been notified`, no controls, no cause, no grid | "SR-08: the patient sees reassurance, never a diagnosis." |
-| 13 | Role → Nurse | controls back, alarm limits greyed out | "SR-04: a nurse handles alarms, only a physician changes limits." |
-| 14 | Export log (CSV) | file written | "Every event with timestamp, role and value; SR-09." |
-| 15 | `run_all_tests` in the command window | `OK: 150 checks passed.` | "That is the merge gate, including a rehearsal of this exact sequence." |
+| 1 | Select **Normal sinus rhythm (#9744)** | 68 bpm, green banner, no sound | "The chain is deterministic: filter, detect, rate, rules. This is a real recording, and the label on the left is the cardiologist's." |
+| 2 | Select **Sinus bradycardia (#2)** | after a few seconds `◆ MEDIUM BRADYCARDIA 45 BPM`, medium pattern | "Nobody pressed 'simulate bradycardia'. The patient's own rate crossed the limit." |
+| 3 | **Acknowledge** | sound stops, `[ACKNOWLEDGED]`, row in the log with patient and bpm | "Ack silences the sound, never the visual; it is logged with role, patient and rate." |
+| 4 | Select **Rapid AF (#17)** | `◆ MEDIUM TACHYCARDIA`, ~156 bpm | "Atrial fibrillation at a high rate. The monitor alarms on rate, not on the diagnosis." |
+| 5 | Select **Sinus tachycardia (#10016)** | 106 bpm, **no** alarm | "The dataset calls it tachycardia; the monitor does not, because the limit is 120. The limits are a clinical decision, not a diagnosis." |
+| 6 | **Settings → Low limit 110** | the 106 bpm patient now alarms | "Physician-only change, validated against absolute bounds and logged (SR-03, SR-04)." Set it back to 50. |
+| 7 | Select **PAC with sinus tachycardia (#17516)** | label `IRREGULAR`, no alarm | "Informational: a label, not a treatment trigger while the rate is fine." |
+| 8 | Select **Asystole (sim)** | 2 s electrode-off, 4 s `▲ HIGH ASYSTOLE (+ ELECTRODE OFF)` | "H10: a flat trace is ambiguous, quality may never suppress the asystole alarm. Both are listed, highest on top." |
+| 9 | Select **VF (sim)** | 3 s `▲ HIGH VENTRICULAR FIBRILLATION` | "Highest priority, 3 s. PTB-XL has no VF, so this one is generated — and says so." |
+| 10 | **Silence** (set Silence time to 30 first) | `[SILENCED - RE-SOUNDS IN 30 s]`, then the alarm sounds again | "Silence is time limited; a nurse cannot leave the unit quiet." |
+| 11 | **Freeze**, drag the slider | trace freezes, alarms keep running | "Five minutes of history; freezing the picture never freezes the monitoring." |
+| 12 | Role → **Nurse** | patient list and settings gone; ack, silence, export stay | "SR-04: a nurse handles alarms and can hand over the log; only a physician changes limits or patients." |
+| 13 | Role → **Rescue** | waveform, HR, Acknowledge only | "Field team: one button. It cannot silence the alarm, so the sound returns on its own." |
+| 14 | Role → **Patient** | big HR, "Monitoring - staff have been notified", nothing else | "SR-08: no cause, no diagnosis, no controls." |
+| 15 | Role → Physician, **Export log (CSV)** | file with patient, record, bpm and rhythm per event | "The log is append-only and carries the context of every acknowledgement (SR-09)." |
+| 16 | `run_all_tests` | `OK: 174 checks passed.` | "The merge gate, including a check of every patient in this list." |
 
-If asked about real recordings: `patient_browser` (separate window) shows
-PTB-XL patients with the cardiologists' labels beside our analysis, and it flags
-low-voltage records in its banner where the detector under-senses (issue #4).
-
-If something goes wrong on stage: the monitor keeps running without audio
-(`ALARM AUDIO UNAVAILABLE` in the self-test line) and every alarm is visible;
-the appendix is `demo_sequence` + `run_all_tests` output.
+If someone asks for diagnosis-level analysis (MI, STTC, conduction blocks), open
+`patient_browser`: the dataset labels are shown beside our chain, and the
+advisory slot stays empty until FR-19 is trained (SR-13).
 
 ### Timing you can quote
 
-Measured on this Mac: one analysis tick (10 s window, FFT, detector, rules,
-alarm, log) is 1.2 ms mean / 2.6 ms p95 / 22 ms max against a 40 ms period.
-Alarm onset: brady 4.5 s, tachy 1.7 s, VF 3.0 s, asystole 4.0 s (after the
-configured timeout), electrode-off 2.0 s.
+One analysis tick: 1.2 ms mean, 2.6 ms p95 against a 40 ms period; a rendered
+frame at 25 Hz costs about 13 ms. Patient switch: 8-17 ms. Cold start: 3.9 s,
+almost all of it MATLAB's first figure. Alarm onset on a patient: bradycardia
+4-5 s (one median RR), tachycardia 2 s, VF 3 s, asystole 4 s (the configured
+timeout).
