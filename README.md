@@ -20,6 +20,8 @@ alarm_sound_check  % plays the three alarm patterns once
 run_demo           % generate -> detect -> rhythm -> alarm, one line of output
 run_demo(true)     % same, with a plot
 live_monitor       % the minimal scrolling monitor from the first UI milestone
+fetch_ptbxl      % download PTB-XL metadata + one patient record (data/README.md)
+patient_browser  % browse PTB-XL patients: filter, review, play them on a monitor
 ```
 
 ## The demo
@@ -53,6 +55,39 @@ Before the presentation run `alarm_sound_check` once with the room's volume.
 
 Running the monitor, and the review of what is still wrong in the repository,
 are in [`FINDINGS.md`](FINDINGS.md).
+## Scenarios (screenshots)
+
+Captured on MATLAB R2026b. They are in [`doc/screenshots/`](doc/screenshots/);
+they were taken from `live_monitor`, `role_monitor` and `patient_browser`, so the
+`ecg_monitor` screen looks different (see "The demo" above).
+
+### Synthetic scenarios: `live_monitor`
+
+| Normal (75 bpm, no alarm) | Bradycardia (45 bpm, medium priority) |
+|---|---|
+| ![Normal](doc/screenshots/monitor_normal.png) | ![Bradycardia](doc/screenshots/monitor_bradycardia.png) |
+| **Tachycardia (150 bpm, medium priority)** | **Asystole (flat line, high priority)** |
+| ![Tachycardia](doc/screenshots/monitor_tachycardia.png) | ![Asystole](doc/screenshots/monitor_asystole.png) |
+| **Lead-off** | |
+| ![Lead-off](doc/screenshots/monitor_lead_off.png) | This screenshot predates the technical alarm: electrode-off is now a MEDIUM alarm of its own, listed next to the asystole alarm. |
+
+### Real patients (PTB-XL): `patient_browser`
+
+| Patient 3: normal sinus rhythm, no alarm | Patient 2: sinus bradycardia, 46 bpm |
+|---|---|
+| ![Patient 3](doc/screenshots/patient_normal.png) | ![Patient 2](doc/screenshots/patient_bradycardia.png) |
+| **Patient 351: atrial fibrillation, 158 bpm** | **Patient 17: atrial flutter, 140 bpm** |
+| ![Patient 351](doc/screenshots/patient_atrial_fibrillation.png) | ![Patient 17](doc/screenshots/patient_atrial_flutter.png) |
+| **Patient 1: false asystole alarm** | **Review mode, filtered to atrial fibrillation** |
+| ![Patient 1](doc/screenshots/patient_false_asystole.png) | ![Review](doc/screenshots/patient_review_afib_filter.png) |
+
+Patient 1 is a normal ECG with low voltage (LVOLT). The detector's absolute
+`qrs_floor` misses its beats, so the monitor raises a false ASYSTOLE alarm.
+PTB-XL patients 103, 152, 282, 348, 407 and 442 behave the same way: this is
+issue #4 (search-back) and it is **why PTB-XL is not used in the demo**.
+The monitor raises rate alarms only, so atrial fibrillation at a normal rate
+(patients 307, 428) is labelled but not alarmed.
+
 
 ## Install (MATLAB and toolboxes)
 

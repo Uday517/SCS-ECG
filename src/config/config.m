@@ -71,5 +71,24 @@ cfg.qrs_spki_init        = 0.25;  % initial signal-peak estimate, fraction of ma
 cfg.qrs_npki_init        = 0.05;  % initial noise-peak estimate
 cfg.hr_median_beats      = 8;     % RR median window for the displayed HR
 
+% Recorded data: PTB-XL (FR-02, UC-08 alt. 3a; Wagner et al. 2020, CC BY 4.0).
+% Downloaded on demand by FETCH_PTBXL into data/ptbxl/, never committed.
+cfg.ptbxl_version        = "1.0.3";
+cfg.ptbxl_url            = "https://physionet.org/files/ptb-xl/" + cfg.ptbxl_version + "/";
+cfg.ptbxl_root           = fullfile(fileparts(fileparts(fileparts( ...
+                               mfilename('fullpath')))), 'data', 'ptbxl');
+cfg.ptbxl_records        = "hr";  % "hr" = records500 (500 Hz), "lr" = records100 (100 Hz)
+cfg.ptbxl_lead           = "II";  % single lead, Design Specification section 8.7
+cfg.ptbxl_demo_id        = 1;     % ecg_id played by the monitor's PTB-XL button
+cfg.ptbxl_timeout        = 60;    % s, per download request
+cfg.ptbxl_age_capped     = 300;   % PTB-XL stores ages of 90 and above as 300 (privacy)
+cfg.ptbxl_fold_val       = 9;     % strat_fold for validation (1-8 are training)
+cfg.ptbxl_fold_test      = 10;    % strat_fold held out for the final test (NFR-08)
+
+% ECG paper grid on review screens (FR-04): 5 mm major and 1 mm minor
+% squares, converted to seconds and mV through sweep_speed and gain.
+cfg.paper_major_mm       = 5;     % mm
+cfg.paper_minor_mm       = 1;     % mm
+
 cfg = validate_config(cfg);
 end

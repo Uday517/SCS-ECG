@@ -14,6 +14,30 @@ test data is regenerated deterministically.
   5 superclasses (NORM, MI, STTC, CD, HYP).
 - Licence **CC BY 4.0** — attribution required. Cite Wagner et al., *Scientific Data* 7:154 (2020).
 
+### Getting it into the monitor
+
+Patient recordings come from PhysioNet: <https://physionet.org/content/ptb-xl/1.0.3/>.
+Base MATLAB plus the Signal Processing Toolbox are enough; no WFDB toolbox is needed.
+
+```matlab
+fetch_ptbxl              % metadata + record 1 into data/ptbxl/ (about 7 MB)
+fetch_ptbxl(1:20)        % more records, 120 kB each
+[s, info] = load_ptbxl(1);   % lead II in mV at 250 Hz, same struct as generate_ecg
+beats = detect_qrs(s);
+live_monitor             % then press "PTB-XL record"
+```
+
+| Function | Does |
+|---|---|
+| `fetch_ptbxl(ids)` | downloads `ptbxl_database.csv`, `scp_statements.csv` and the records' `.hea`/`.dat` |
+| `load_ptbxl(id)` | returns `s` (`t`, `ecg`, `quality`) plus `info` (labels, `strat_fold`, flags) |
+| `read_wfdb(base)` | the format-16 reader underneath; rejects bad checksums and other formats |
+| `ptbxl_metadata()` | the metadata table, for picking records and folds |
+
+Settings are in `config.m` (`ptbxl_records` "hr"/"lr", `ptbxl_lead`, `ptbxl_demo_id`).
+For the whole dataset, download the ZIP from the page above and unpack it so that
+`data/ptbxl/ptbxl_database.csv` and `data/ptbxl/records500/` exist. `data/ptbxl/` is git-ignored.
+
 ### Reading it
 
 | Route | Notes |
