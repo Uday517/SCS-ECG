@@ -1,32 +1,34 @@
 function app = ecg_monitor(varargin)
-%ECG_MONITOR Bedside ECG monitor for the demo (SIMULATION).
+%ECG_MONITOR Bedside ECG monitor driven by real recordings (SIMULATION).
 %   APP = ECG_MONITOR() opens the monitor as a physician.
-%   APP = ECG_MONITOR('Role', 'patient')
+%   APP = ECG_MONITOR('Role','nurse') opens it already logged in.
 %
 %   Name-value options
-%     'Role'      physician (default) | nurse | paramedic | patient | relative
+%     'Role'      physician (default) | nurse | rescue | patient
 %     'Visible'   'on' (default) | 'off'   (used by the headless tests)
-%     'AutoStart' true (default) | false   start the 25 Hz timer
-%     'LockRole'  false (default) | true   hide the role selector
+%     'AutoStart' true (default) | false
+%     'LockRole'  false (default) | true
 %
 %   What this screen is
-%     A running bedside monitor, not a plot: scrolling waveform with the
-%     ECG paper grid, sweep speed and gain, heart rate, rhythm, signal
-%     quality, an alarm banner with priority colour and shape, an audible
-%     alarm that differs by priority, acknowledge and silence, freeze and
-%     scroll-back, a role login, a start-up self-test and an append-only
-%     event log with CSV export.
+%     A monitor on a list of patients, not a scenario generator. Each patient
+%     is a real PTB-XL recording (lead II, 10 s, looped) or, where PTB-XL has
+%     no such record, a simulated asystole or fibrillation, marked as such.
+%     The dataset's cardiologist label is shown beside what the deterministic
+%     chain concludes; the label never reaches the alarm path (SR-11, SR-13).
+%     Alarms fire from the recording itself: selecting the bradycardia
+%     patient is all it takes for the alarm to sound.
 %
-%   Every measurement on screen comes from one pipeline - SESSION_STEP calls
-%   the same beat detection that the alarm manager uses (SR-07) - and the
-%   classifier appears only as an advisory badge (SR-13). The screen never
-%   computes a threshold: the values come from CONFIG (NFR-05).
+%   Performance
+%     The recordings and their cache are loaded once (DEMO_SIGNALS), the
+%     session starts without generating a synthetic trace, and the ECG grid
+%     is drawn once per sweep/gain setting. Switching patients is a memory
+%     copy, not a download or a file parse.
 %
-%   Traceability: FR-03, FR-04, FR-05, FR-06, FR-09, FR-10, FR-11, FR-12,
-%   FR-13, FR-14, FR-15, FR-17, FR-18, FR-19, SR-01, SR-02, SR-04, SR-05,
-%   SR-06, SR-07, SR-08, SR-09, SR-10, SR-12, SR-13.
+%   Traceability: FR-02, FR-03, FR-04, FR-05, FR-06, FR-09, FR-10, FR-11,
+%   FR-12, FR-13, FR-14, FR-15, FR-17, FR-18, FR-19, SR-01, SR-02, SR-04,
+%   SR-05, SR-06, SR-07, SR-08, SR-09, SR-10, SR-12, SR-13.
 %
-%   See also SESSION_INIT, SESSION_STEP, ACCESS_POLICY, ALARM_TONE.
+%   See also DEMO_PATIENTS, DEMO_SIGNALS, ACCESS_POLICY, ALARM_TONE.
 
 p = inputParser;
 addParameter(p, 'Role', 'physician');
@@ -36,7 +38,13 @@ addParameter(p, 'LockRole', false);
 parse(p, varargin{:});
 
 cfg = config();
-st  = session_init(cfg, 'WallClock', true);
+[patients, dataNote] = load_patients(cfg);
+items = patient_items(patients);
+cur = 1;
+
+st = session_init(cfg, 'WallClock', true, 'Generate', false);
+st = session_patient(st, patients(cur));
+st = session_record(st, patients(cur).s, record_name(patients(cur)));
 
 %% --------------------------------------------------------------- colours
 bg   = [0.05 0.07 0.09];
@@ -48,27 +56,25 @@ cold = struct('high', [0.78 0.08 0.08], 'med', [0.93 0.62 0.05], ...
               'low', [0.10 0.50 0.58], 'ok', [0.10 0.42 0.20]);
 
 %% ------------------------------------------------------------------ start
-% FR-18: prove the configuration, the source, the display and the sound
-% before the monitor is allowed to claim it is monitoring.
 interactive = strcmpi(p.Results.Visible, 'on');
 st.selftest = self_test(cfg, 'Interactive', interactive);
 st.sup.selftestPassed = st.selftest.critical;
 
 %% --------------------------------------------------------------------- UI
 fig = uifigure('Name', 'SCS-ECG Monitor - SIMULATION', ...
-    'Position', [60 50 1220 780], 'Color', bg, ...
+    'Position', [50 40 1260 800], 'Color', bg, ...
     'CloseRequestFcn', @(~,~) closeApp());
 
 root = uigridlayout(fig, [4 1]);
-root.RowHeight = {40, 62, '1x', 26};
+root.RowHeight = {38, 64, '1x', 24};
 root.RowSpacing = 4;
 root.Padding = [6 6 6 6];
 root.BackgroundColor = bg;
 
-% --- row 1: harness bar, role login -------------------------------------
-top = uigridlayout(root, [1 5]);
+% --- row 1: title, role login, clock ------------------------------------
+top = uigridlayout(root, [1 4]);
 top.Layout.Row = 1;
-top.ColumnWidth = {'1x', 170, 200, 120, 80};
+top.ColumnWidth = {'1x', 250, 120, 80};
 top.Padding = [2 0 2 0];
 top.BackgroundColor = [0.09 0.12 0.15];
 
@@ -77,21 +83,17 @@ titleLbl = uilabel(top, 'Text', ...
     'FontColor', fg, 'FontWeight', 'bold', 'FontSize', 14);
 titleLbl.Layout.Column = 1;
 
-patientLbl = uilabel(top, 'Text', 'PATIENT  SIM-001', 'FontColor', dim, ...
-    'FontWeight', 'bold');
-patientLbl.Layout.Column = 2;
-
 roleLbl = uilabel(top, 'Text', 'ROLE (simulated login)', 'FontColor', dim, ...
     'HorizontalAlignment', 'right');
-roleLbl.Layout.Column = 3;
+roleLbl.Layout.Column = 2;
 roleDD = uidropdown(top, ...
-    'Items', {'Physician','Nurse','Paramedic','Patient','Relative'}, ...
+    'Items', {'Physician','Nurse','Rescue','Patient'}, ...
     'Value', 'Physician', 'ValueChangedFcn', @(s,~) applyRole(lower(s.Value)));
-roleDD.Layout.Column = 4;
+roleDD.Layout.Column = 3;
 
 clockLbl = uilabel(top, 'Text', '--:--:--', 'FontColor', dim, ...
     'HorizontalAlignment', 'right');
-clockLbl.Layout.Column = 5;
+clockLbl.Layout.Column = 4;
 
 if p.Results.LockRole
     roleLbl.Visible = 'off';
@@ -104,38 +106,56 @@ bannerLbl = uilabel(root, 'Text', '', 'HorizontalAlignment', 'center', ...
     'BackgroundColor', cold.ok);
 bannerLbl.Layout.Row = 2;
 
-% --- row 3: body --------------------------------------------------------
-body = uigridlayout(root, [1 2]);
+% --- row 3: patient list | monitor | panel ------------------------------
+body = uigridlayout(root, [1 3]);
 body.Layout.Row = 3;
-body.ColumnWidth = {'1x', 340};
+body.ColumnWidth = {250, '1x', 340};
 body.ColumnSpacing = 6;
 body.Padding = [0 0 0 0];
 body.BackgroundColor = bg;
 
-left = uigridlayout(body, [5 1]);
-left.Layout.Column = 1;
-left.RowHeight = {96, '1x', 44, 44, 44};
-left.RowSpacing = 4;
-left.Padding = [0 0 0 0];
-left.BackgroundColor = bg;
+% patient list (physician)
+patPnl = uipanel(body, 'Title', 'Patients', 'BackgroundColor', [0.09 0.12 0.15], ...
+    'ForegroundColor', fg, 'FontWeight', 'bold', 'FontSize', 12);
+patPnl.Layout.Column = 1;
+patGrid = uigridlayout(patPnl, [3 1]);
+patGrid.RowHeight = {'1x', 96, 40};
+patGrid.Padding = [6 4 6 6];
+patGrid.BackgroundColor = [0.09 0.12 0.15];
 
-% vitals strip
-vit = uigridlayout(left, [1 5]);
+patList = uilistbox(patGrid, 'Items', items, ...
+    'Value', items{1}, ...
+    'FontSize', 12, 'ValueChangedFcn', @(s,~) onSelect(s.Value));
+
+dsLbl = uilabel(patGrid, 'Text', '', 'FontColor', [0.75 0.82 0.85], ...
+    'FontSize', 11, 'WordWrap', 'on', 'VerticalAlignment', 'top');
+noteLbl = uilabel(patGrid, 'Text', '', 'FontColor', dim, 'FontSize', 11, ...
+    'WordWrap', 'on');
+
+% monitor column
+mon = uigridlayout(body, [4 1]);
+mon.Layout.Column = 2;
+mon.RowHeight = {96, '1x', 44, 44};
+mon.RowSpacing = 4;
+mon.Padding = [0 0 0 0];
+mon.BackgroundColor = bg;
+
+vit = uigridlayout(mon, [1 5]);
 vit.Layout.Row = 1;
-vit.ColumnWidth = {190, 52, 250, '1x', 120};
+vit.ColumnWidth = {190, 52, '1x', 110};
 vit.Padding = [0 0 0 0];
 vit.BackgroundColor = bg;
 
-hrLbl = uilabel(vit, 'Text', '--', 'FontSize', 58, 'FontWeight', 'bold', ...
+hrLbl = uilabel(vit, 'Text', '---', 'FontSize', 58, 'FontWeight', 'bold', ...
     'FontColor', grn, 'HorizontalAlignment', 'right');
 hrLbl.Layout.Column = 1;
 bpmLbl = uilabel(vit, 'Text', 'bpm', 'FontColor', dim, 'FontSize', 15);
 bpmLbl.Layout.Column = 2;
 
-rhyBox = uigridlayout(vit, [2 1]);
+rhyBox = uigridlayout(vit, [3 1]);
 rhyBox.Layout.Column = 3;
-rhyBox.Padding = [6 4 0 4];
-rhyBox.RowHeight = {30, 22};
+rhyBox.Padding = [6 2 0 2];
+rhyBox.RowHeight = {30, 22, 20};
 rhyBox.BackgroundColor = bg;
 rhythmLbl = uilabel(rhyBox, 'Text', 'rhythm: --', 'FontColor', fg, ...
     'FontSize', 19, 'FontWeight', 'bold');
@@ -143,17 +163,15 @@ rhythmLbl.Layout.Row = 1;
 qualityLbl = uilabel(rhyBox, 'Text', 'signal: --', 'FontColor', dim, ...
     'FontSize', 13);
 qualityLbl.Layout.Row = 2;
-
-advLbl = uilabel(vit, 'Text', 'advisory: --', 'FontColor', [0.75 0.72 0.45], ...
-    'FontSize', 12, 'WordWrap', 'on');
-advLbl.Layout.Column = 4;
+advLbl = uilabel(rhyBox, 'Text', '', 'FontColor', [0.75 0.72 0.45], ...
+    'FontSize', 12);
+advLbl.Layout.Row = 3;
 
 leadLbl = uilabel(vit, 'Text', 'LEAD II', 'FontColor', dim, ...
     'FontSize', 14, 'FontWeight', 'bold', 'HorizontalAlignment', 'right');
-leadLbl.Layout.Column = 5;
+leadLbl.Layout.Column = 4;
 
-% waveform
-ax = uiaxes(left);
+ax = uiaxes(mon);
 ax.Layout.Row = 2;
 ax.Toolbar.Visible = 'off';
 try disableDefaultInteractivity(ax); catch, end %#ok<NOCOM>
@@ -165,11 +183,10 @@ ax.FontSize = 9;
 ax.XLim = [0 display_seconds(cfg)];
 ax.YLim = [-1.0 1.5] * 10 / cfg.gain;
 hold(ax, 'on');
-gridLines = gobjects(0);
+gridH = gobjects(1, 2);   % two polylines: minor and major grid
 traceH = plot(ax, nan, nan, '-', 'LineWidth', 1.3, 'Color', grn);
 
-% history strip (FR-15)
-hist = uigridlayout(left, [1 4]);
+hist = uigridlayout(mon, [1 4]);
 hist.Layout.Row = 3;
 hist.ColumnWidth = {120, '1x', 230, 190};
 hist.Padding = [0 0 0 0];
@@ -188,10 +205,9 @@ speedLbl = uilabel(hist, 'Text', '', 'FontColor', dim, 'FontSize', 12, ...
     'HorizontalAlignment', 'right');
 speedLbl.Layout.Column = 4;
 
-% alarm actions
-act = uigridlayout(left, [1 4]);
+act = uigridlayout(mon, [1 4]);
 act.Layout.Row = 4;
-act.ColumnWidth = {150, 150, '1x', 300};
+act.ColumnWidth = {150, 150, 150, '1x'};
 act.Padding = [0 0 0 0];
 act.BackgroundColor = bg;
 ackBtn = uibutton(act, 'Text', 'Acknowledge', 'BackgroundColor', btn, ...
@@ -202,29 +218,16 @@ silBtn = uibutton(act, 'Text', 'Silence', 'BackgroundColor', btn, ...
     'FontColor', fg, 'FontWeight', 'bold', 'Enable', 'off', ...
     'ButtonPushedFcn', @(~,~) doSilence());
 silBtn.Layout.Column = 2;
+exportBtn = uibutton(act, 'Text', 'Export log (CSV)', 'BackgroundColor', btn, ...
+    'FontColor', fg, 'FontWeight', 'bold', 'ButtonPushedFcn', @(~,~) exportLog());
+exportBtn.Layout.Column = 3;
 alarmCountLbl = uilabel(act, 'Text', '', 'FontColor', dim, 'FontSize', 12);
 alarmCountLbl.Layout.Column = 4;
 
-% scenario harness (UC-08)
-scn = uigridlayout(left, [1 9]);
-scn.Layout.Row = 5;
-scn.Padding = [0 0 0 0];
-scn.ColumnSpacing = 3;
-scn.BackgroundColor = bg;
-scnNames = {'Normal','Brady','Tachy','Irregular','PVC','VF','Asystole', ...
-            'Lead-off','Noisy'};
-scnKeys  = {'normal','bradycardia','tachycardia','irregular','pvc','vf', ...
-            'asystole','lead_off','noisy'};
-scnBtns  = gobjects(1, numel(scnKeys));
-for i = 1:numel(scnKeys)
-    scnBtns(i) = uibutton(scn, 'Text', scnNames{i}, 'BackgroundColor', btn, ...
-        'FontColor', fg, 'ButtonPushedFcn', @(~,~) setScenario(scnKeys{i}));
-end
-
-% --- right column -------------------------------------------------------
+% right column: self-test, settings, event log
 right = uigridlayout(body, [3 1]);
-right.Layout.Column = 2;
-right.RowHeight = {58, 252, '1x'};
+right.Layout.Column = 3;
+right.RowHeight = {56, 250, '1x'};
 right.RowSpacing = 6;
 right.Padding = [0 0 0 0];
 right.BackgroundColor = bg;
@@ -234,7 +237,6 @@ selfLbl = uilabel(right, 'Text', '', 'FontColor', fg, 'FontSize', 12, ...
     'VerticalAlignment', 'center');
 selfLbl.Layout.Row = 1;
 
-% settings (FR-04, SR-03, SR-04)
 setPnl = uipanel(right, 'Title', 'Settings', 'BackgroundColor', [0.09 0.12 0.15], ...
     'ForegroundColor', fg, 'FontWeight', 'bold', 'FontSize', 12);
 setPnl.Layout.Row = 2;
@@ -269,25 +271,20 @@ silSp = uispinner(setGrid, 'Limits', [30 300], 'Step', 10, ...
     'Value', cfg.silence_time, 'ValueChangedFcn', @(s,~) changeSetting('silence_time', s.Value));
 silSp.Layout.Column = 2;
 
-% event log + export (FR-14, FR-17)
 evtPnl = uipanel(right, 'Title', 'Event log', 'BackgroundColor', [0.09 0.12 0.15], ...
     'ForegroundColor', fg, 'FontWeight', 'bold', 'FontSize', 12);
 evtPnl.Layout.Row = 3;
-evtGrid = uigridlayout(evtPnl, [2 1]);
-evtGrid.RowHeight = {'1x', 32};
+evtGrid = uigridlayout(evtPnl, [1 1]);
 evtGrid.Padding = [6 4 6 6];
 evtGrid.BackgroundColor = [0.09 0.12 0.15];
-evtTable = uitable(evtGrid, 'ColumnName', {'Time','Event','Cause','Prio','Role'}, ...
-    'RowName', {}, 'ColumnWidth', {48, 74, 'auto', 42, 62}, 'FontSize', 11, ...
+evtTable = uitable(evtGrid, 'ColumnName', {'Time','Event','Cause','P','Who'}, ...
+    'RowName', {}, 'ColumnWidth', {52, 58, 122, 20, 46}, 'FontSize', 11, ...
     'Data', cell(0, 5));
-exportBtn = uibutton(evtGrid, 'Text', 'Export log (CSV)', ...
-    'BackgroundColor', btn, 'FontColor', fg, 'FontWeight', 'bold', ...
-    'ButtonPushedFcn', @(~,~) exportLog());
-exportBtn.Layout.Row = 2;
 
 % --- row 4: simulation footer (SR-10) -----------------------------------
 footerLbl = uilabel(root, 'Text', ...
-    'SIMULATION - NOT FOR CLINICAL USE. Synthetic signals only. Not a medical device.', ...
+    ['SIMULATION - NOT FOR CLINICAL USE. PTB-XL recordings (CC BY 4.0) and ' ...
+     'two simulated arrhythmias. Not a medical device.'], ...
     'HorizontalAlignment', 'center', 'FontColor', [1 0.85 0.4], ...
     'BackgroundColor', [0.16 0.12 0.03], 'FontWeight', 'bold');
 footerLbl.Layout.Row = 4;
@@ -301,8 +298,9 @@ curF = struct([]);
 applyRole(p.Results.Role);
 redrawGrid();
 renderSelfTest();
-tick();                                  % paint the first frame
-st = session_arm(st);                    % start-up is not a stall (SR-05)
+renderPatient();
+tick();
+st = session_arm(st);
 
 if p.Results.AutoStart
     tmr = timer('ExecutionMode', 'fixedRate', 'Period', cfg.tick_s, ...
@@ -312,11 +310,12 @@ if p.Results.AutoStart
 end
 
 app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
-    'setScenario', @setScenario, 'toggleFreeze', @toggleFreeze, ...
+    'selectPatient', @selectPatientByKey, 'toggleFreeze', @toggleFreeze, ...
     'scrollTo', @scrollTo, 'acknowledge', @doAck, 'silence', @doSilence, ...
     'getState', @getState, 'close', @closeApp, ...
     'h', struct('banner', bannerLbl, 'footer', footerLbl, 'ax', ax, ...
-                'trace', traceH, 'table', evtTable, 'roleDD', roleDD));
+                'trace', traceH, 'table', evtTable, 'roleDD', roleDD, ...
+                'list', patList));
 
 %% ===================================================== nested functions ==
 
@@ -339,7 +338,6 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
     function applyFrame(f)
         dispS = display_seconds(st.cfg);
 
-        % waveform: fixed grid, moving trace
         if f.quality == "NO_SIGNAL"
             set(traceH, 'XData', nan, 'YData', nan);
         else
@@ -361,7 +359,7 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
 
         if pol.showRhythm
             if f.advisory.class == "unknown" && f.advisory.confidence == 0
-                advLbl.Text = 'advisory: n/a (classifier not trained)';
+                advLbl.Text = 'advisory: n/a (no trained model)';
             elseif f.advisory.od
                 advLbl.Text = 'advisory: discarded (signal unusable)';
             else
@@ -377,13 +375,13 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
             ax.Title.Color  = [0.6 0.75 0.68];
             ax.Title.FontSize = 11;
         else
-            ax.Title.String = '';           % SR-08: no technical text
+            ax.Title.String = '';
         end
 
         renderBanner(f);
 
-        ackBtn.Enable = onoff(pol.showAck && f.active && ~st.alarm.acknowledged);
-        silBtn.Enable = onoff(pol.showAck && f.active && f.audible);
+        ackBtn.Enable = onoff(pol.canAcknowledge && f.active && ~st.alarm.acknowledged);
+        silBtn.Enable = onoff(pol.canSilence && f.active && f.audible);
 
         if isempty(f.alarms)
             alarmCountLbl.Text = '';
@@ -394,12 +392,8 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
         end
 
         freezeBtn.Text = ternary(f.frozen, 'Resume live', 'Freeze');
-        if f.frozen
-            histLbl.Text = sprintf('%.0f s back - alarms still running', ...
-                f.scrollBack + dispS);
-        else
-            histLbl.Text = '';
-        end
+        histLbl.Text = ternary(f.frozen, ...
+            sprintf('%.0f s back - alarms still running', f.scrollBack + dispS), '');
 
         speedLbl.Text = sprintf('%g mm/s    %g mm/mV', ...
             st.cfg.sweep_speed, st.cfg.gain);
@@ -408,13 +402,11 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
 
         if f.nLog ~= lastNLog
             lastNLog = f.nLog;
-            evtTable.Data = event_log_table(f.log);
-            if ~isempty(f.log)
-                evtTable.Data = last_rows(evtTable.Data, 40);
-            end
+            rows = event_log_table(f.log);
+            if size(rows, 1) > 40, rows = rows(1:40, :); end
+            evtTable.Data = rows;
         end
 
-        % FR-09, FR-10: the sound follows the decision of the session.
         switch f.audio.cmd
             case "play"
                 try
@@ -432,9 +424,7 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
 
     function txt = label_text(f)
         txt = upper(f.label);
-        if f.suppressed
-            txt = "UNRELIABLE";
-        end
+        if f.suppressed, txt = "UNRELIABLE"; end
     end
 
     function t = axes_title(dispS, f)
@@ -444,14 +434,16 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
             t = 'NO SIGNAL';
         elseif f.quality == "LEAD_OFF"
             t = 'LEAD OFF  -  check electrodes';
+        elseif st.patient.source == "ptbxl"
+            t = sprintf('LIVE  -  Lead II  -  record %d loop  -  %d s', ...
+                st.patient.ecg_id, round(dispS));
         else
-            t = sprintf('LIVE  -  Lead II  -  %d s window', round(dispS));
+            t = sprintf('LIVE  -  Lead II  -  simulated  -  %d s', round(dispS));
         end
     end
 
     function renderBanner(f)
         if ~pol.showAlarmDetail
-            % SR-08: no cause, no priority, no diagnosis in a lay view.
             if f.active
                 bannerLbl.Text = 'Monitoring - staff have been notified';
                 bannerLbl.BackgroundColor = cold.med;
@@ -487,7 +479,6 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
             txt = sprintf('%s   [ACKNOWLEDGED]', txt);
         end
 
-        % FR-09: flash while nobody has dealt with the alarm.
         if ~f.silenced && mod(floor(f.tNow * 2), 2) == 1
             col = min(1, col * 0.65 + 0.35);
         end
@@ -508,47 +499,82 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
             txt = "SELF-TEST FAILED: " + strjoin(cellstr(st.selftest.failed), ', ');
             selfLbl.FontColor = [1 0.4 0.4];
         end
+        if dataNote ~= ""
+            txt = txt + "   |   " + dataNote;
+            selfLbl.FontColor = [1 0.75 0.4];
+        end
         selfLbl.Text = txt;
     end
 
+    function renderPatient()
+        e = patients(cur);
+        if pol.canSeeDataset
+            dsLbl.Text = sprintf('Dataset: %s\nRecord %s', e.dataset, ...
+                record_name(e));
+            noteLbl.Text = e.note;
+        else
+            dsLbl.Text = '';
+            noteLbl.Text = '';
+        end
+    end
+
     % --------------------------------------------------------------- input
+    function onSelect(value)
+        k = find(strcmp(items, value), 1);
+        if ~isempty(k), selectPatient(k); end
+    end
+
+    function selectPatient(k)
+        if ~pol.canNavigate || k == cur, return; end
+        cur = k;
+        st = session_patient(st, patients(cur));
+        st = session_record(st, patients(cur).s, record_name(patients(cur)));
+        st = session_arm(st);
+        patList.Value = items{cur};
+        renderPatient();
+        tick();
+    end
+
+    function selectPatientByKey(key)
+        k = find(string({patients.key}) == string(key), 1);
+        if ~isempty(k), selectPatient(k); end
+    end
+
     function applyRole(name)
         st = session_role(st, name);
         pol = access_policy(name);
         roleDD.Value = [upper(pol.role(1)) pol.role(2:end)];
 
-        ackBtn.Visible = onoff(pol.showAck);
-        silBtn.Visible = onoff(pol.showAck);
-        hist.Visible = onoff(pol.showFreeze);
+        ackBtn.Visible = onoff(pol.canAcknowledge);
+        silBtn.Visible = onoff(pol.canSilence);
+        alarmCountLbl.Visible = onoff(pol.showAlarmDetail);
         freezeBtn.Visible = onoff(pol.showFreeze);
-        slider.Visible = onoff(pol.showScroll);
-        histLbl.Visible = onoff(pol.showFreeze);
-        speedLbl.Visible = onoff(pol.showGrid);
-        advLbl.Visible = onoff(pol.showRhythm);
-        rhyBox.Visible = onoff(pol.showRhythm);
-        qualityLbl.Visible = onoff(pol.showRhythm);
-        leadLbl.Visible = onoff(pol.showGrid);
-        for i = 1:numel(scnBtns), scnBtns(i).Visible = onoff(pol.canRunScenario); end
-        evtPnl.Visible = onoff(pol.showEvents);
+        hist.Visible = onoff(pol.showFreeze);
         exportBtn.Visible = onoff(pol.canExport);
+        patPnl.Visible = onoff(pol.canNavigate);
         setPnl.Visible = onoff(pol.canConfigureLimits || pol.canConfigureDisplay);
+        evtPnl.Visible = onoff(pol.showEvents);
+        body.ColumnWidth = {rowsize(pol.canNavigate, 250), '1x', ...
+            rowsize(pol.showEvents || setPnl.Visible, 340)};
+
         lowSp.Enable = onoff(pol.canConfigureLimits);
         highSp.Enable = onoff(pol.canConfigureLimits);
         silSp.Enable = onoff(pol.canConfigureLimits);
         sweepDD.Enable = onoff(pol.canConfigureDisplay);
         gainDD.Enable = onoff(pol.canConfigureDisplay);
 
-        left.RowHeight = {ternary(pol.showRhythm, 96, 84), '1x', ...
-            rowsize(pol.showFreeze, 44), rowsize(pol.showAck, 44), ...
-            rowsize(pol.canRunScenario, 44)};
-        showSettings = pol.canConfigureLimits || pol.canConfigureDisplay;
-        body.ColumnWidth = {'1x', rowsize(pol.showEvents || showSettings, 340)};
+        rhyBox.Visible = onoff(pol.showRhythm);
+        qualityLbl.Visible = onoff(pol.showRhythm);
+        advLbl.Visible = onoff(pol.showRhythm);
+        leadLbl.Visible = onoff(pol.showGrid);
+        histLbl.Visible = onoff(pol.showFreeze);
+        speedLbl.Visible = onoff(pol.showGrid);
         hrLbl.FontSize = pol.hrFont;
         bannerLbl.FontSize = pol.bannerFont;
 
+        renderPatient();
         redrawGrid();
         if ~pol.showGrid
-            % SR-08: a lay view gets a calm trace, not a measuring instrument.
             ax.XTick = []; ax.YTick = [];
             ax.XColor = backgroundColor(); ax.YColor = backgroundColor();
             ax.Title.String = '';
@@ -557,37 +583,18 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
     end
 
     function redrawGrid()
-        delete(gridLines(isvalid(gridLines)));
+        % Two polyline objects instead of one line per millimetre: the grid
+        % is static, and 150 graphics objects cost more to repaint than the
+        % trace they sit behind.
         d    = display_seconds(st.cfg);
-        xMin = 1 / st.cfg.sweep_speed;        % 1 mm
-        yMin = 1 / st.cfg.gain;               % 1 mm
+        xMin = 1 / st.cfg.sweep_speed;
+        yMin = 1 / st.cfg.gain;
         yl   = [-1.0 1.5] * 10 / st.cfg.gain;
 
-        minorC = [0.10 0.20 0.16];
-        majorC = [0.20 0.36 0.28];
-        lines  = gobjects(0);
-
-        x = 0;
-        while x <= d + eps
-            if is_major(x, 5*xMin)
-                c = majorC;
-            else
-                c = minorC;
-            end
-            lines(end+1) = plot(ax, [x x], yl, '-', 'Color', c); %#ok<AGROW>
-            x = x + xMin;
-        end
-        y = ceil(yl(1)/yMin)*yMin;
-        while y <= yl(2) + eps
-            if is_major(y, 5*yMin)
-                c = majorC;
-            else
-                c = minorC;
-            end
-            lines(end+1) = plot(ax, [0 d], [y y], '-', 'Color', c); %#ok<AGROW>
-            y = y + yMin;
-        end
-        gridLines = lines;
+        [xm, ym, xM, yM] = grid_arrays(d, xMin, yMin, yl);
+        delete(gridH(isvalid(gridH)));
+        gridH(1) = plot(ax, xm, ym, '-', 'Color', [0.10 0.20 0.16]);
+        gridH(2) = plot(ax, xM, yM, '-', 'Color', [0.20 0.36 0.28]);
         uistack(traceH, 'top');
 
         ax.XLim = [0 d];
@@ -599,12 +606,11 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
     function changeSetting(name, value)
         [st, ok, msg] = session_setting(st, name, value);
         if ~ok
-            % SR-03: rejected, old value kept. Never a modal dialog: it
-            % would block the 25 Hz loop and delay alarms.
             selfLbl.Text = "CONFIG REJECTED (" + string(name) + "): " + string(msg);
             selfLbl.FontColor = [1 0.45 0.45];
             lowSp.Value  = st.cfg.hr_low;
             highSp.Value = st.cfg.hr_high;
+            silSp.Value  = st.cfg.silence_time;
             sweepDD.Value = num2str(st.cfg.sweep_speed);
             gainDD.Value  = num2str(st.cfg.gain);
             return;
@@ -613,17 +619,14 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
         redrawGrid();
     end
 
-    function setScenario(name)
-        st = session_scenario(st, name);
-        tick();
-    end
-
     function doAck()
+        if ~pol.canAcknowledge, return; end
         st = session_ack(st);
         tick();
     end
 
     function doSilence()
+        if ~pol.canSilence, return; end
         st = session_silence(st);
         tick();
     end
@@ -642,6 +645,7 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
     end
 
     function exportLog()
+        if ~pol.canExport, return; end
         [file, path] = uiputfile('*.csv', 'Export event log', 'ecg_event_log.csv');
         if isequal(file, 0), return; end
         event_log_export(st.log, fullfile(path, file));
@@ -651,15 +655,16 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
 
     % --------------------------------------------------------------- misc
     function s = getState()
-        s = struct('role', st.role, 'scenario', st.scenario, ...
+        s = struct('role', st.role, 'patientKey', st.patient.key, ...
+            'patientLabel', st.patient.label, 'patientDataset', st.patient.dataset, ...
+            'patientSource', st.patient.source, 'patientRecord', st.patient.ecg_id, ...
             'frozen', st.freeze, 'hr', st.hr, 'quality', st.quality, ...
             'alarmActive', st.alarm.active, 'alarmCause', st.alarm.cause, ...
             'alarmText', st.alarm.text, 'alarmAudible', st.alarm.audible, ...
             'alarmPriority', st.alarm.priority, 'nAlarms', numel(st.alarm.alarms), ...
             'nLog', numel(st.log), 'stallCount', st.sup.stallCount, ...
-            'bannerText', bannerLbl.Text, ...
-            'footerText', footerLbl.Text, 't', st.t, ...
-            'selftest', st.selftest, 'alarm', st.alarm);
+            'bannerText', bannerLbl.Text, 'footerText', footerLbl.Text, ...
+            't', st.t, 'selftest', st.selftest, 'alarm', st.alarm);
     end
 
     function closeApp()
@@ -670,6 +675,43 @@ app = struct('fig', fig, 'tick', @tick, 'setRole', @applyRole, ...
 end
 
 %% ============================================================ local helpers
+function [patients, note] = load_patients(cfg)
+%LOAD_PATIENTS The demonstration set, or a clear fallback if it is not local.
+note = "";
+try
+    patients = demo_signals(cfg);
+catch err
+    note = "PTB-XL not cached - run demo_fetch (see data/README.md)";
+    warning('ecg_monitor:noData', '%s', err.message);
+    [s, ~] = generate_ecg(10, 75, "normal", cfg);
+    patients = struct('key', "normal", 'label', "synthetic fallback", ...
+        'dataset', "none", 'expects', "none", 'note', string(note), ...
+        'source', "sim", 'ecg_id', NaN, 's', s);
+end
+end
+
+% ----------------------------------------------------------------------
+function items = patient_items(P)
+items = cell(1, numel(P));
+for k = 1:numel(P)
+    if P(k).source == "ptbxl"
+        items{k} = sprintf('%s   (#%d)', P(k).label, P(k).ecg_id);
+    else
+        items{k} = sprintf('%s   [simulated]', P(k).label);
+    end
+end
+end
+
+% ----------------------------------------------------------------------
+function name = record_name(e)
+if e.source == "ptbxl"
+    name = "ptbxl:" + string(e.ecg_id);
+else
+    name = "sim:" + string(e.key);
+end
+end
+
+% ----------------------------------------------------------------------
 function s = onoff(tf)
 if tf, s = 'on'; else, s = 'off'; end
 end
@@ -709,8 +751,28 @@ switch string(q)
 end
 end
 
-function rows = last_rows(rows, n)
-if size(rows, 1) > n
-    rows = rows(1:n, :);
+% ----------------------------------------------------------------------
+function [xm, ym, xM, yM] = grid_arrays(d, xMin, yMin, yl)
+% Two polylines with NaN separators: minor (1 mm) and major (5 mm) grid.
+xm = zeros(1, 0); ym = zeros(1, 0);
+xM = zeros(1, 0); yM = zeros(1, 0);
+
+x = 0;
+while x <= d + eps
+    if is_major(x, 5*xMin)
+        xM = [xM, x, x, NaN]; yM = [yM, yl(1), yl(2), NaN]; %#ok<AGROW>
+    else
+        xm = [xm, x, x, NaN]; ym = [ym, yl(1), yl(2), NaN]; %#ok<AGROW>
+    end
+    x = x + xMin;
+end
+y = ceil(yl(1)/yMin)*yMin;
+while y <= yl(2) + eps
+    if is_major(y, 5*yMin)
+        xM = [xM, 0, d, NaN]; yM = [yM, y, y, NaN]; %#ok<AGROW>
+    else
+        xm = [xm, 0, d, NaN]; ym = [ym, y, y, NaN]; %#ok<AGROW>
+    end
+    y = y + yMin;
 end
 end

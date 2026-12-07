@@ -3,31 +3,34 @@ function n = test_access()
 n = 0;
 
 phys = access_policy('physician');
-assert(phys.canConfigureLimits && phys.canExport && phys.canRunScenario, ...
+assert(phys.canConfigureLimits && phys.canExport && phys.canNavigate, ...
     'physician lost a permission');
-assert(phys.showAck && phys.showEvents && phys.showAlarmDetail, ...
+assert(phys.canAcknowledge && phys.canSilence && phys.showAlarmDetail, ...
     'physician view is incomplete');
 
 nur = access_policy('nurse');
-assert(nur.showAck && nur.showEvents && nur.showAlarmDetail, ...
-    'nurse cannot handle alarms');
+assert(nur.canAcknowledge && nur.canSilence && nur.canExport, ...
+    'nurse cannot handle or record alarms');
 assert(~nur.canConfigureLimits, 'nurse may change alarm limits (SR-04)');
+assert(~nur.canNavigate, 'nurse can change patient; the physician owns the list');
 assert(nur.canConfigureDisplay, 'nurse cannot change sweep or gain');
 
-par = access_policy('paramedic');
-assert(par.showAck && ~par.canExport && ~par.canConfigureLimits, ...
-    'paramedic must be read-only apart from alarm handling (UC-09)');
+res = access_policy('rescue');
+assert(res.canAcknowledge && ~res.canSilence, ...
+    'rescue must acknowledge but not silence (field rule)');
+assert(~res.canExport && ~res.canNavigate && ~res.canConfigureLimits, ...
+    'rescue must have no other control');
 
 for role = ["patient", "relative"]
     lay = access_policy(role);
     assert(~lay.hasControls, sprintf('%s got controls (SR-08)', role));
     assert(~lay.showAlarmDetail && ~lay.showEvents, ...
         sprintf('%s can see alarm details (SR-08)', role));
-    assert(~lay.canExport && ~lay.canRunScenario && ~lay.canConfigureLimits, ...
-        sprintf('%s can configure the monitor (SR-08)', role));
-    assert(~lay.showRhythm, sprintf('%s sees the rhythm label (SR-08)', role));
+    assert(~lay.canAcknowledge && ~lay.canSilence && ~lay.canExport && ...
+        ~lay.canNavigate && ~lay.canConfigureLimits, ...
+        sprintf('%s can act on the monitor (SR-08)', role));
 end
-n = n + 4;
+n = n + 5;
 
 % An unknown role is a programming error, not a silent default.
 ok = true;

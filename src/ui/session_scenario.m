@@ -37,5 +37,5 @@ st.scrollBack = 0;
 ev = struct('id', 0, 'cause', "scenario", 'text', "scenario " + st.scenario, ...
             'priority', 0, 'kind', "scenario", 't', st.t, 'role', st.role, ...
             'source', "Simulator");
-st.log = event_log_add(st.log, {ev}, st.role);
+st.log = event_log_add(st.log, {ev}, st.role, session_context(st));
 end

@@ -2,6 +2,9 @@ function st = session_init(cfg, varargin)
 %SESSION_INIT Create a monitor session (engine, no UI).
 %   ST = SESSION_INIT(CFG)
 %   ST = SESSION_INIT(CFG, 'WallClock', true)   % the GUI's real clock
+%   ST = SESSION_INIT(CFG, 'Generate', false)   % no synthetic signal yet;
+%       the caller installs a recording with SESSION_RECORD (this is what the
+%       patient monitor does, and it is what makes its start-up fast).
 %
 %   The session owns the simulated signal source, the playback cursor, the
 %   beat/rhythm state, the alarm manager, the safety supervisor, the event
@@ -13,8 +16,12 @@ function st = session_init(cfg, varargin)
 
 if nargin < 1 || isempty(cfg), cfg = config(); end
 wallClock = false;
+generate  = true;
 for k = 1:2:numel(varargin)
-    if strcmpi(varargin{k}, 'WallClock'), wallClock = varargin{k+1}; end
+    switch lower(varargin{k})
+        case 'wallclock', wallClock = varargin{k+1};
+        case 'generate',  generate  = varargin{k+1};
+    end
 end
 
 st = struct();
@@ -32,11 +39,17 @@ st.wallT      = 0;                    % wall clock since start [s]
 st.wallClock  = wallClock;
 st.clock      = tic;
 
-st.sig        = generate_ecg(st.duration, 75, st.scenario, cfg);
+if generate
+    st.sig = generate_ecg(st.duration, 75, st.scenario, cfg);
+else
+    st.sig = struct('t', zeros(0,1), 'ecg', zeros(0,1), 'quality', strings(0,1));
+end
 st.pos        = 1;
 st.tickCount  = 0;
 
 st.role       = "physician";
+st.patient    = struct('key', "normal", 'label', "synthetic", ...
+                       'dataset', "", 'source', "sim", 'ecg_id', NaN);
 st.rhythm     = struct('label', "unknown", 'asystole', false, 'vf', false, ...
                        'hr', NaN, 'cv', NaN, 'pvc', false, 'irregular', ...
                        false, 'suppressed', false, 'quality', "GOOD");

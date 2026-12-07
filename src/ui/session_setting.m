@@ -41,5 +41,5 @@ msg = sprintf('%s = %g', name, value);
 ev = struct('id', 0, 'cause', name, 'text', "config " + msg, ...
             'priority', 0, 'kind', "config", 't', st.t, 'role', st.role, ...
             'source', "Operator");
-st.log = event_log_add(st.log, {ev}, st.role);
+st.log = event_log_add(st.log, {ev}, st.role, session_context(st));
 end

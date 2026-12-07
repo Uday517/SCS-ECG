@@ -1,53 +1,85 @@
 function pol = access_policy(role)
-%ACCESS_POLICY What the demo monitor lets a role do (SR-04, SR-08).
-%   POL = ACCESS_POLICY(ROLE) extends ROLE_POLICY with the flags this
-%   application needs: settings, export, log detail and the simulation
-%   harness. ROLE_POLICY stays the view description; this file is the single
-%   place where the demo turns a role into permissions, so the rule is
-%   readable and testable in one file (SR-04, SR-08).
+%ACCESS_POLICY What each role may see and do (SR-04, SR-08, FR-12).
+%   POL = ACCESS_POLICY(ROLE) with ROLE one of
+%       physician  full clinical view, patient navigation, settings, export
+%       nurse      monitor, acknowledge, silence, freeze, export
+%       rescue     acknowledge only (field use, gloves, one hand)
+%       patient    read-only plain-language view; relatives use the same
+%                  screen, there is nothing else they can do
+%
+%   ROLE_POLICY stays the description of the five view styles; this file is
+%   the single place that turns a role into permissions, so the rule can be
+%   read and tested in one file (SR-04, SR-08).
 %
 %   Safety-relevant rules:
-%     patient / relative  no controls at all, no alarm details (SR-08)
-%     nurse               acknowledge, silence, scroll, display settings;
-%                         alarm limits only inside the physician range
-%     paramedic           acknowledge and silence, no configuration (UC-09)
-%     physician           everything, including alarm limits (SR-04)
+%     - only a physician or a nurse may change an alarm limit (SR-04)
+%     - nobody may disable an alarm; acknowledge and silence only stop the
+%       sound, and silence is time limited (SR-02)
+%     - rescue acknowledges but does not silence: the sound must come back
+%       on its own in the field
+%     - a patient or relative sees no alarm detail, no dataset label and no
+%       control at all (SR-08)
 %
 %   See also ROLE_POLICY.
 
-pol = role_policy(role);
+role = lower(string(role));
 
-switch pol.role
-    case 'physician'
-        pol.canConfigureLimits  = true;
-        pol.canConfigureDisplay = true;
-        pol.canExport           = true;
-        pol.canRunScenario      = true;
-
-    case 'nurse'
-        pol.canConfigureLimits  = false;   % only the physician sets limits
-        pol.canConfigureDisplay = true;
-        pol.canExport           = true;
-        pol.canRunScenario      = true;    % simulation harness (UC-08)
-
-    case 'paramedic'
-        pol.canConfigureLimits  = false;
+switch role
+    case "rescue"
+        % Field role: same screen as the paramedic, one button.
+        pol = role_policy('paramedic');
+        pol.role = 'rescue';
+        pol.canAcknowledge     = true;
+        pol.canSilence         = false;
+        pol.canNavigate        = false;
+        pol.canConfigureLimits = false;
         pol.canConfigureDisplay = false;
-        pol.canExport           = false;
-        pol.canRunScenario      = false;
+        pol.canExport          = false;
+        pol.canSeeDataset      = true;
+        pol.showFreeze         = false;   % acknowledge only
+        pol.showScroll         = false;
 
-    otherwise                          % patient, relative
-        pol.canConfigureLimits  = false;
+    case {"patient", "relative"}
+        pol = role_policy('patient');
+        pol.canAcknowledge     = false;
+        pol.canSilence         = false;
+        pol.canNavigate        = false;
+        pol.canConfigureLimits = false;
         pol.canConfigureDisplay = false;
-        pol.canExport           = false;
-        pol.canRunScenario      = false;
+        pol.canExport          = false;
+        pol.canSeeDataset      = false;
+
+    case "nurse"
+        pol = role_policy('nurse');
+        pol.canAcknowledge     = true;
+        pol.canSilence         = true;
+        pol.canNavigate        = false;   % the physician owns the patient list
+        pol.canConfigureLimits = false;   % only inside the physician range
+        pol.canConfigureDisplay = true;
+        pol.canExport          = true;    % the log, with the alarm context
+        pol.canSeeDataset      = true;
+
+    case "physician"
+        pol = role_policy('physician');
+        pol.canAcknowledge     = true;
+        pol.canSilence         = true;
+        pol.canNavigate        = true;
+        pol.canConfigureLimits = true;
+        pol.canConfigureDisplay = true;
+        pol.canExport          = true;
+        pol.canSeeDataset      = true;
+
+    otherwise
+        error('access:unknownRole', 'Unknown role "%s".', role);
 end
 
-% SR-08: these two can never be true for a non-staff view.
+% SR-08: a view without alarm detail cannot carry any control either.
 if ~pol.showAlarmDetail
+    pol.canAcknowledge      = false;
+    pol.canSilence          = false;
+    pol.canNavigate         = false;
     pol.canConfigureLimits  = false;
     pol.canConfigureDisplay = false;
     pol.canExport           = false;
-    pol.canRunScenario      = false;
 end
 end

@@ -99,7 +99,7 @@ end
 % ---- deterministic alarm evaluation (SR-11) ----------------------------
 [st.alarm, eSig] = alarm_update(st.alarm, st.rhythm, cfg, st.t);
 [st.alarm, eSup] = alarm_fault(st.alarm, faults, cfg, st.t);
-st.log = event_log_add(st.log, [eSig, eSup], st.role);
+st.log = event_log_add(st.log, [eSig, eSup], st.role, session_context(st));
 
 % ---- audible alarm decision (FR-09, FR-10) -----------------------------
 [st.audio, audioAction] = alarm_audio_step(st.audio, st.alarm.audible, ...

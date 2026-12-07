@@ -13,6 +13,7 @@ data/*.hea
 data/*.atr
 data/*.csv
 data/ptbxl/
+data/cache/
 
 # --- LaTeX build artefacts (the PDFs ARE committed) ---
 doc/*.aux

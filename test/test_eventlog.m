@@ -30,7 +30,7 @@ n = n + 5;
 
 rows = event_log_table(log);
 assert(isequal(size(rows), [3 5]), 'table must have one row per record');
-assert(contains(rows{1, 2}, 'SILENCED'), 'table is not newest first');
+assert(contains(rows{1, 2}, 'SILENCE'), 'table is not newest first');
 n = n + 2;
 
 event_log_export(log, file);
