@@ -87,6 +87,15 @@ cfg.ptbxl_age_capped     = 300;   % PTB-XL stores ages of 90 and above as 300 (p
 cfg.ptbxl_fold_val       = 9;     % strat_fold for validation (1-8 are training)
 cfg.ptbxl_fold_test      = 10;    % strat_fold held out for the final test (NFR-08)
 
+% MIT-BIH Arrhythmia Database: reference beat annotations for verifying the
+% detector (FR-05, NFR-07). Downloaded on demand, never committed.
+cfg.mitbih_version       = "1.0.0";
+cfg.mitbih_url           = "https://physionet.org/files/mitdb/" + cfg.mitbih_version + "/";
+cfg.mitbih_root          = fullfile(fileparts(fileparts(fileparts( ...
+                               mfilename('fullpath')))), 'data', 'mitbih');
+cfg.mitbih_match_s       = 0.15;  % s, AAMI EC57 beat matching window
+cfg.mitbih_timeout       = 120;   % s, per download request
+
 % ECG paper grid on review screens (FR-04): 5 mm major and 1 mm minor
 % squares, converted to seconds and mV through sweep_speed and gain.
 cfg.paper_major_mm       = 5;     % mm
