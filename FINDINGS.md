@@ -23,7 +23,12 @@ what looks wrong so the team can decide together.
 | Monitor on real patients: list, roles, ack/silence, freeze/scroll, log, export | `src/ui/ecg_monitor.m` | implemented, tested headless + screenshots |
 | Curated PTB-XL demonstration set, local cache, offline start-up | `src/signal/demo_*.m` | implemented, tested |
 | PTB-XL import, WFDB reader, review browser (Sourabh's branch) | `src/signal/read_wfdb.m`, `load_ptbxl`, `patient_browser` | merged, tested |
-| Tests | 12 new files, `run_all_tests` 29 -> 174 checks | green |
+| Detector evidence on annotated data (MIT-BIH, AAMI DS1/DS2) | `src/signal/mitbih_*.m`, `validate_detector.m` | Se 0.983 / PPV 0.990, tested |
+| Analysis lead chosen per record | `src/signal/pick_lead.m` | implemented, tested |
+| The wall, enforced | `test/test_wall.m` | no path from `src/alarm` or `src/processing` to `src/ml` |
+| Traceability matrix, mechanically checked | `test/test_traceability.m`, specification section 12 | every requirement cited or explicitly listed |
+| STAMP/STPA control analysis | safety analysis section 7 | added |
+| Tests | 14 new files, `run_all_tests` 29 -> 215 checks | green |
 
 Run it:
 
@@ -255,21 +260,34 @@ and alarms (SR-07), the choice is logged, and the detector itself is unchanged
 
 ---
 
-## 4. What I would do next, in order
+## 4. What changed once the new evidence was taken as given
+
+The documents were brought into line with what is now known, rather than left
+promising what the code does not do:
+
+| Gives us | What it changed |
+|---|---|
+| MIT-BIH score (Se 0.983 / PPV 0.990 on unseen records) | Verification section now cites measured evidence instead of synthetic-only claims; the pre-processing and QRS sections describe the chain that exists (moving average, adaptive SPKI/NPKI), and the specified Butterworth is named as issue #1 rather than described as implemented |
+| The monitor runs on recorded patients | Assumption "single lead (lead II)" replaced by "one lead per record, chosen from II/V1/V5"; the demonstration set and its exceptions are stated |
+| The wall is a test, not a promise | SR-11/SR-13 traceability rows point at `test_wall`, which reads the source and fails if anything under `src/alarm` or `src/processing` mentions the advisory layer |
+| Requirements are tagged in code and tests | The traceability matrix is in the specification and `test_traceability` fails if a requirement is cited nowhere, or if the inspection-only list grows |
+| The classifier is still a stub | Stated as such in the assumptions and in the UI ("advisory: n/a"), instead of an untrained label |
+| The acknowledgment semantics are a decision | Written up in the STAMP/STPA section as a deliberate specification choice, not an oversight |
+
+## 5. What I would do next, in order
 
 1. Decide (f): re-arm the sound after acknowledgement, or keep the spec.
 2. Delete `ecg_monitor.zip`, `run_tests.m`, `alarm_step.m`, `safety_calcs.m`
    from `src/` (or move the last to `doc/`), and stop `role_monitor` from
    reading its own config.
-3. Merge `feat/ptbxl-import` **after** issue #4 (search-back), then wire it in
-   as a session source.
-4. Issue #1: replace the pre-processing chain, re-calibrate `qrs_floor`, keep
-   `test_fiducial` green.
+3. Issue #1: replace the pre-processing chain, re-calibrate `qrs_floor`, keep
+   `test_fiducial` and `test_mitbih` green.
+4. Issue #4: search-back, now tunable against MIT-BIH instead of by guesswork.
 5. Issue #6: train the classifier; the advisory badge is already wired to
    `classify_ecg` and refuses to display a label when the input is
    out-of-distribution (SR-13).
-6. Issue #9: build the traceability matrix from the requirement tags that are
-   now in the code and in the tests.
+6. Issue #9: the matrix exists; the test report that goes with it is still to
+   be written.
 
 ---
 

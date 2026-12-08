@@ -251,7 +251,7 @@ n(t) = A_{bw}\sin(2\pi f_{bw} t) + A_{m}\sin(2\pi \cdot 50\,t) + w(t),
 with baseline wander $A_{bw} = 0.15$\,mV at $f_{bw} = 0.25$\,Hz, mains $A_m = 0.05$\,mV and white noise $w$ with $\sigma = 0.02$\,mV. Electrode-off is modelled as saturation to $\pm 5$\,mV or as a constant, which is what the quality detector must catch.
 
 \subsection{Pre-processing}
-A second-order Butterworth band-pass of 0.5--40\,Hz removes baseline wander and muscle noise; a 50\,Hz notch ($Q = 30$) removes mains. The Pan--Tompkins chain follows \citep{pantompkins}: derivative
+The chain as implemented removes baseline wander with a causal 0.4\,s moving average and smooths the result with a three-point average before the derivative; both are causal, so the same code runs on a live block and on a stored record. The specified second-order Butterworth band-pass of 0.5--40\,Hz with a 50\,Hz notch ($Q=30$) is \emph{not} in place yet: it is issue \#1, and replacing it requires re-calibrating the detector floor and re-running the MIT-BIH evaluation of section~\ref{sec:verify}. The chain that is in the repository is the one that was measured, which is the honest description. The Pan--Tompkins part follows \citep{pantompkins}: derivative
 \begin{equation}
 y[n] = \tfrac{1}{8}\left(2x[n] + x[n-1] - x[n-3] - 2x[n-4]\right),
 \end{equation}
@@ -262,7 +262,7 @@ z[n] = \frac{1}{N}\sum_{i=0}^{N-1} y^2[n-i],
 with $f_s = 250$\,Hz.
 
 \subsection{QRS detection and heart rate}
-A peak in $z[n]$ is accepted as an R peak when it exceeds an adaptive threshold $\theta = 0.3\,\max z$ of the running window and lies outside a refractory period of 200\,ms (which caps the detectable rate at 300\,bpm). With detected R times $t_i$,
+A peak in $z[n]$ is accepted as an R peak when it exceeds an adaptive threshold $\theta = \eta + 0.25\,(\sigma-\eta)$ built from a running signal-peak estimate $\sigma$ and noise-peak estimate $\eta$, lies above an absolute floor, and falls outside a refractory period of 200\,ms (which caps the detectable rate at 300\,bpm); a peak within 360\,ms of the previous one and below half its height is rejected as a T wave. The absolute floor is why a low-amplitude lead can under-sense, which is why the monitor chooses its analysis lead per record (section~\ref{sec:ui}) and why the floor is on the issue list. With detected R times $t_i$,
 \begin{equation}
 RR_i = t_i - t_{i-1}, \qquad \mathrm{HR} = \frac{60}{\operatorname{median}(RR_{i-7..i})}\ \text{bpm},
 \end{equation}
@@ -300,7 +300,7 @@ Only asystole, VF and the rate limits raise an alarm; irregular rhythm and a pre
   \item Single lead (lead II), 250\,Hz, 10\,s windows; multi-lead reconstruction is out of scope.
   \item Noise is additive and modelled (baseline wander, mains, white noise, electrode-off); real motion artefacts are approximated, not reproduced.
   \item The rhythm is stationary within one scenario, so rules can work on a 10-beat window.
-  \item PTB-XL labels are taken as ground truth; no clinical adjudication is performed. The demonstration set is six real PTB-XL records plus two generated arrhythmias, because PTB-XL contains neither asystole nor ventricular fibrillation; the two generated entries are labelled as such on screen.
+  \item PTB-XL labels are taken as ground truth; no clinical adjudication is performed. The detector's accuracy claim rests on MIT-BIH annotations (section~\ref{sec:verify}), not on the synthetic generator, and the classifier's claim will rest on the PTB-XL holdout fold once issue \#6 is trained; until then the screen says ``advisory: n/a'' instead of showing an untrained label. The demonstration set is six real PTB-XL records plus two generated arrhythmias, because PTB-XL contains neither asystole nor ventricular fibrillation; the two generated entries are labelled as such on screen.
   \item No patient-specific calibration: one model serves all simulated patients.
   \item Classification is restricted to the five PTB-XL superclasses; forecasting is restricted to RR and rhythm, not to the waveform.
   \item The statistical layer is advisory and outside the safety path; its failures change information, never alarms.
@@ -382,7 +382,7 @@ SafetySupervisor $\rightarrow$ all & \texttt{kind}, \texttt{t} (stall, self-test
 All numeric values are configuration data, never hard-coded (NFR-05). The defaults are the team's working values and are validated against the absolute bounds of SR-03.
 \begin{center}
 \small
-\begin{tabular}{@{}lllll@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.4cm}llll@{}}
 \toprule
 Parameter & Default & Allowed range & Unit & Changed by\\
 \midrule
@@ -632,29 +632,68 @@ The audible signal is synthesised, so the demonstration needs no audio file and 
 
 %=====================================================================
 \section{Traceability}\label{sec:trace}
+The matrix below maps every requirement to the module that implements it and to
+the evidence that verifies it: a test in \texttt{test/} (run by
+\texttt{run\_all\_tests}), or an inspection where no automated check is
+meaningful. The list is checked mechanically: \texttt{test\_traceability} fails
+if a requirement is cited nowhere in \texttt{src/} or \texttt{test/}, and it
+refuses to let the inspection-only list grow without a written reason.
+
 \begin{center}
 \small
-\begin{tabular}{@{}p{4.2cm}p{4.3cm}p{5.2cm}@{}}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{8.3cm}@{}}
 \toprule
-Requirements & Modules & Main verification\\
+Requirement & Module & Verification\\
 \midrule
-FR-01, FR-02 & SignalSource, Config & scenario tests against reference signals\\
-FR-03, FR-04 & UI, Config & latency and rendering inspection\\
-FR-05--FR-08 & Processing, RhythmAnalysis, AlarmManager & synthetic rhythms with known beats; MIT-BIH DS1/DS2 Se/PPV at $\pm150$\,ms; boundary tests on limits\\
-FR-09, FR-10 & AlarmManager, UI & alarm state-machine tests, silence timeout\\
-FR-11 & Processing, AlarmManager & fault injection: electrode-off, noise, flat line\\
-FR-12, FR-13 & UI, role model & permission matrix tests\\
-FR-14, FR-17 & EventLog & log completeness and export check\\
-FR-15, FR-16 & UI, Processing & scroll-back and interval measurement tests\\
-FR-18 & SafetySupervisor & start-up self-test with induced failures\\
-FR-19, FR-20 & ML module, UI & holdout evaluation on PTB-XL; advisory label inspection\\
-SR-01--SR-13 & cross-cutting & safety test cases derived from the hazard analysis\\
+\endhead
+FR-01 & SignalSource & \texttt{test\_generator}, \texttt{test\_rhythms}: eight rhythms\\
+FR-02 & SignalSource & \texttt{test\_ptbxl} (WFDB reader, loader), \texttt{test\_demo\_patients} (real records)\\
+FR-03 & UI & inspection: 25\,Hz timer, rendered frame measured at $\approx$13\,ms\\
+FR-04 & UI, Config & inspection (sweep, gain); \texttt{test\_lead\_selection} (analysis lead)\\
+FR-05 & Processing & \texttt{test\_detector}, \texttt{test\_fiducial}, \texttt{test\_mitbih} (Se/PPV)\\
+FR-06 & RhythmAnalysis & \texttt{test\_rhythms}, \texttt{test\_vf}, \texttt{test\_demo\_patients}\\
+FR-07 & AlarmManager & \texttt{test\_pipeline}, \texttt{test\_alarm\_state} (limits, quality gate)\\
+FR-08 & AlarmManager & \texttt{test\_asystole}, \texttt{test\_alarm\_state}, \texttt{test\_session}\\
+FR-09 & AlarmManager, UI & \texttt{test\_audio} (three patterns), \texttt{test\_alarm\_state} (priority)\\
+FR-10 & AlarmManager & \texttt{test\_alarm\_state} (ack, silence, re-raise), \texttt{test\_session}\\
+FR-11 & Processing, AlarmManager & \texttt{test\_quality}, \texttt{test\_rhythms}, \texttt{test\_alarm\_state}\\
+FR-12 & UI, access policy & \texttt{test\_access}, \texttt{test\_monitor\_ui} (four roles)\\
+FR-13 & UI & \texttt{test\_monitor\_ui}: the role switch is the simulated login\\
+FR-14 & EventLog & \texttt{test\_eventlog}, \texttt{test\_session} (role in the record)\\
+FR-15 & UI, session & \texttt{test\_session}: freeze, scroll-back bounded by the history\\
+FR-16 & Processing & \textbf{not implemented} (priority ``could'')\\
+FR-17 & EventLog & \texttt{test\_eventlog}: CSV header and one line per record\\
+FR-18 & SafetySupervisor & \texttt{test\_supervisor}: pass, and failure on an invalid configuration\\
+FR-19 & ML module, UI & interface and discard rule (\texttt{test\_wall}); \textbf{model pending}, issue \#6\\
+FR-20 & ML module, UI & \textbf{not implemented} (issue \#7, defined in section 7.6)\\
+\midrule
+NFR-01 & cross-cutting & \texttt{demo\_sequence} timings; analysis tick measured at 1.2\,ms\\
+NFR-02 & cross-cutting & analysis: 30\,min signal, 40\,ms period, measured worst tick 22\,ms\\
+NFR-03 & setup & inspection: base MATLAB plus the Signal Processing Toolbox\\
+NFR-04 & UI & demonstration: the runbook is driven without training\\
+NFR-05 & Config & \texttt{test\_config}; every threshold read from \texttt{config.m}\\
+NFR-06 & architecture & review: the module table of section 8.2 is the code layout\\
+NFR-07 & cross-cutting & \texttt{test\_traceability} and this matrix\\
+NFR-08 & ML module & \textbf{pending}, issue \#6 (macro ROC-AUC, macro F1 at 0.5)\\
+\midrule
+SR-01 & Processing, supervisor & \texttt{test\_supervisor} (stale), \texttt{test\_alarm\_state} (NO SIGNAL)\\
+SR-02 & AlarmManager & \texttt{test\_alarm\_state}: highest priority, silence re-raises\\
+SR-03 & Config, UI & \texttt{test\_config}, \texttt{test\_session}: out of range rejected, old value kept\\
+SR-04 & access policy & \texttt{test\_access}: nurse and rescue cannot change limits\\
+SR-05 & SafetySupervisor & \texttt{test\_supervisor} (stall), \texttt{test\_monitor\_ui} (start-up is not a stall)\\
+SR-06 & RhythmAnalysis, AlarmManager & \texttt{test\_alarm\_state}, \texttt{test\_rhythms}: lead-off never masks asystole (H10)\\
+SR-07 & Processing, session & by construction: one rhythm struct feeds display and alarms; \texttt{test\_lead\_selection}\\
+SR-08 & access policy & \texttt{test\_access}, \texttt{test\_monitor\_ui}: no detail, no controls\\
+SR-09 & EventLog & \texttt{test\_eventlog}: append-only, the export is a copy\\
+SR-10 & UI & \texttt{test\_monitor\_ui}: the simulation footer is present\\
+SR-11 & architecture & \texttt{test\_wall}: no reference from \texttt{src/alarm} or \texttt{src/processing} to \texttt{src/ml}\\
+SR-12 & Config, supervisor & \texttt{test\_supervisor}: self-test fails on an invalid configuration\\
+SR-13 & ML module, UI & \texttt{test\_wall}: the advisory output cannot change the alarm state; OOD discarded\\
 \bottomrule
-\end{tabular}
+\end{longtable}
 \end{center}
 
-%=====================================================================
-\section{Verification approach}
+\section{Verification approach}\label{sec:verify}
 Each requirement has a verification method (test, inspection, analysis, demonstration). Test cases cover each rhythm in FR-01, each alarm condition, each role permission, fault injection (signal stop, electrode-off, invalid limits), and a 30\,min endurance run. A traceability matrix (requirement $\rightarrow$ test) is maintained in the repository. Detector accuracy is checked on synthetic data with known beat positions \emph{and} against cardiologist beat annotations of the MIT-BIH Arrhythmia Database \citep{moody}: the two calibration values are chosen on the AAMI DS1 split, frozen, and the score is reported on the untouched DS2 split with the EC57 $\pm150$\,ms matching rule. The rate on the monitor is produced by that detector, so the reported sensitivity and positive predictive value are the evidence for the displayed heart rate (SR-07). The advisory classifier is evaluated on the PTB-XL holdout fold.
 
 %=====================================================================
@@ -662,7 +701,7 @@ Each requirement has a verification method (test, inspection, analysis, demonstr
 \begin{enumerate}[noitemsep]
   \item The basic specification is researched by the team (lecture 5); there is no specification file to wait for. Conflicts between sources are resolved in favour of the lab sheet and the lecture.
   \item The digital-twin analysis covers classification (must) and forecasting (should); neither is part of the safety path.
-  \item Single patient, single lead (lead II) for the first version; further leads are optional.
+  \item One lead is analysed at a time. For a recorded 12-lead ECG the monitor chooses that lead per record (II, V1 or V5, section~\ref{sec:ui}); combining leads into one decision is out of scope, because SR-07 requires the displayed rate and the alarm to come from the same beats.
   \item All numeric defaults are team values stored in \texttt{config.m} and confirmed at milestone M2.
   \item Resolved in v1.1: the audible alarm is required and is implemented as a synthesised pattern per priority, with the visual signal always in parallel (section 9.3).
   \item Resolved in v1.1: the mandatory rhythm set is the six classes of FR-06 (normal, bradycardia, tachycardia, irregular, PVC present, asystole) plus VF and the two technical conditions electrode-off and no-signal.

@@ -44,7 +44,7 @@ Deadline: **22 January 2027, 12:00**. Milestones M1–M6 are in the plan.
 
 ```matlab
 setup            % paths + toolbox check
-run_all_tests    % 207 checks; the merge gate
+run_all_tests    % 215 checks; the merge gate
 demo_fetch       % one-time: download the demo records, build the local cache
 ecg_monitor      % the bedside monitor used for the demonstration
 demo_sequence    % engine rehearsal: every rhythm, asystole and VF included

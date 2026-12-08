@@ -381,6 +381,95 @@ Silence not re-raised (72) & time-limited silence with automatic re-raise (FR-10
 \end{center}
 
 %=====================================================================
+\section{STAMP/STPA: is the control adequate?}
+\label{sec:stpa}
+The FMEA and the fault tree above treat the alarm as a chain of component
+failures. STAMP asks the complementary question of the lecture: are the
+\emph{controls} adequate, even when no component fails? In this system the
+alarm is produced by a controller (the alarm manager) that holds a process
+model of the patient, of the signal and of its own alarm state, and that is
+supervised by a second controller. The analysis below is qualitative and adds
+no probabilities to the numbers of section~6; it identifies control flaws the
+chain-of-events methods do not see.
+
+\subsection{Control structure}
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,
+  box/.style={draw,rounded corners,align=center,minimum width=2.6cm,minimum height=0.8cm,fill=blue!8},
+  sup/.style={draw,dashed,rounded corners,align=center,minimum width=2.4cm,minimum height=0.75cm,fill=orange!12},
+  adv/.style={draw,rounded corners,align=center,minimum width=2.4cm,minimum height=0.75cm,fill=green!10},
+  a/.style={-{Stealth[length=1.8mm]}}]
+  \node[box] (clin)  at (0,3.3)  {Clinician\\ (sets limits)};
+  \node[box] (soft)  at (4.6,3.3) {Monitor software\\ (analysis + alarm)};
+  \node[box] (act)   at (9.2,3.3) {Display, sound,\\ event log};
+  \node[box] (nurse) at (12.4,3.3) {Nurse\\ (responds)};
+  \node[box] (pat)   at (9.2,0.4) {Patient\\ (heart)};
+  \node[sup] (supv)  at (4.6,1.6) {Safety supervisor};
+  \node[adv] (ml)    at (0,1.6)   {Advisory classifier};
+  \draw[a] (clin) -- node[above,font=\tiny]{limits, role} (soft);
+  \draw[a] (soft) -- node[above,font=\tiny]{priority, cause, sound} (act);
+  \draw[a] (act)  -- node[above,font=\tiny]{what the screen says} (nurse);
+  \draw[a] (nurse) -- node[right,font=\tiny]{acknowledge, silence} (act);
+  \draw[a,dashed] (pat.east) to[out=0,in=-90] node[right,font=\tiny]{electrodes} (act.east);
+  \draw[a] (pat.west) -- node[above,font=\tiny]{ECG [mV]} (soft.south);
+  \draw[a,dashed] (supv) -- node[right,font=\tiny]{stall, stale, self-test} (soft);
+  \draw[a,dashed] (ml) -- node[above,font=\tiny]{class, confidence (display only)} (soft);
+\end{tikzpicture}
+\end{center}
+\noindent\small Solid arrows are control and feedback, dashed arrows are
+supervision and advice. The classifier sits outside the control loop on
+purpose: it informs the display and can neither create nor suppress an alarm
+(SR-13); that missing wire is the architectural containment the design calls
+the wall.
+
+\subsection{Unsafe control actions and why they are controlled}
+\begin{center}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{3.2cm}@{}}
+\toprule
+Unsafe control action & Control flaw it would come from & Constraint & Mechanism, test\\
+\midrule
+\textbf{UCA-1} Alarm not provided while asystole or VF is present & process model: ``no QRS'' read as ``no signal'' & SR-06, H10 & quality-independent asystole path; \texttt{test\_alarm\_state}\\
+\textbf{UCA-2} Alarm provided without a condition & noise converted into a rate or a rhythm & FR-07, FR-11 & rate alarms only on a usable signal; three spectral VF conditions; \texttt{test\_vf}\\
+\textbf{UCA-3} Alarm provided too late & stalled loop or slow repaint & NFR-01, SR-01, SR-05 & fixed 40\,ms tick, analysis before rendering, watchdog; \texttt{test\_supervisor}\\
+\textbf{UCA-4} Alarm stopped while the condition persists & silence treated as acknowledgement & SR-02, FR-10 & time-limited silence re-raises; acknowledge keeps the banner; \texttt{test\_alarm\_state}\\
+\textbf{UCA-5} Alarm present but inaudible & no audio device, volume, one speaker & FR-09, FR-18 & self-test reports the device, visual signal always parallel, three patterns; \texttt{test\_audio}\\
+\textbf{UCA-6} Advisory output treated as an alarm & wire from the classifier to the alarm manager & SR-11, SR-13 & no reference from \texttt{src/alarm} to \texttt{src/ml}; \texttt{test\_wall}\\
+\textbf{UCA-7} Limit set to an unsafe value, or by the wrong role & controller without authority or bounds & SR-03, SR-04 & absolute bounds, rejection not clamping, role check, log; \texttt{test\_config}, \texttt{test\_access}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Process models and feedback}
+Three process models matter, and each has already produced one design change.
+The monitor's model of the \emph{patient} is the rhythm state; its model of the
+\emph{sensor} is the signal quality. Reading the second as if it were the first
+is exactly UCA-1: a monitor that lets a quality flag veto the asystole timer
+suppresses a real arrest. The rule that an absent QRS is an alarm and not a
+quality event is therefore a correction of the controller's process model, made
+visible by the STAMP view and recorded as H10/SR-06. The third model is the
+alarm state itself: an acknowledgement that never expires would keep the unit
+quiet while the patient is still in the condition, which is why silence is
+time-limited and re-raises. The feedback to the nurse is not a single colour:
+priority word and shape, cause, a silence countdown, a listed alarm set, and a
+log that records who did what. The supervisor is a second controller with its
+own view of liveness (tick gap, data age) and its own alarm scope, so one
+controller cannot hide the failure of the other.
+
+\subsection{What this adds, and what it does not}
+The chain-of-events analysis quantifies the alarm function (PFD, SIL~2); the
+STAMP/STPA view adds the interaction failures that the FMEA rows only touch
+individually: quality against asystole, advisory against alarm, silence against
+persistence, and authority against configuration. Three of the four are now
+covered by tests named above; silence semantics remain a deliberate
+specification choice (an acknowledged alarm stays silent while its condition
+persists) and are recorded as such in the design specification, section~9.2.
+Not covered here: the clinical workflow around the device, human factors under
+time pressure, and organisational learning; those are out of scope for a
+simulator and are stated as limitations rather than analysed.
+
+%=====================================================================
 \section{Traceability from hazards to requirements and tests}
 \begin{center}
 \small

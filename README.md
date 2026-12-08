@@ -21,7 +21,7 @@ demo_fetch         % download the demonstration records and build the local cach
 Then, without any network:
 
 ```matlab
-run_all_tests      % must print "OK: 207 checks passed."
+run_all_tests      % must print "OK: 215 checks passed."
 ecg_monitor        % the monitor: patient list, real recordings, alarms
 demo_sequence      % engine rehearsal: every rhythm, including asystole and VF
 alarm_sound_check  % plays the three alarm patterns once
@@ -290,7 +290,7 @@ Pre-flight, once, before the room fills:
 
 ```matlab
 setup
-run_all_tests        % 207 checks; if red, fix it, do not demo
+run_all_tests        % 215 checks; if red, fix it, do not demo
 alarm_sound_check    % hear the three patterns, set the volume
 demo_fetch           % only if this machine has no data yet
 close all
@@ -317,7 +317,7 @@ patient list must be populated (if it says "PTB-XL not cached", run `demo_fetch`
 | 13 | Role → **Rescue** | waveform, HR, Acknowledge only | "Field team: one button. It cannot silence the alarm, so the sound returns on its own." |
 | 14 | Role → **Patient** | big HR, "Monitoring - staff have been notified", nothing else | "SR-08: no cause, no diagnosis, no controls." |
 | 15 | Role → Physician, **Export log (CSV)** | file with patient, record, bpm and rhythm per event | "The log is append-only and carries the context of every acknowledgement (SR-09)." |
-| 16 | `run_all_tests` | `OK: 207 checks passed.` | "The merge gate, including a check of every patient in this list." |
+| 16 | `run_all_tests` | `OK: 215 checks passed.` | "The merge gate, including a check of every patient in this list." |
 
 If someone asks for diagnosis-level analysis (MI, STTC, conduction blocks), open
 `patient_browser`: the dataset labels are shown beside our chain, and the

@@ -210,6 +210,19 @@ M6 & 22 Jan 2027, 12:00 & Final submission (code, report, test results, updated 
 \end{center}
 \end{samepage}
 
+\paragraph{Status at M3 (8 December 2026).} Requirements, design specification
+and the safety analysis (including the STAMP/STPA view) are complete; the
+prototype on branch \texttt{feat/demo-ready-monitor} implements the deterministic
+chain, the alarm manager with acknowledge and time-limited silence, the safety
+supervisor and self-test, the event log with CSV export, and a patient monitor
+driven by recorded PTB-XL ECGs with four role views. The QRS detector is
+verified against MIT-BIH annotations on the AAMI split (sensitivity 0.983,
+positive predictive value 0.990 over 49{,}712 beats on records never used for
+tuning). What remains for feature completeness at M4: the pre-processing
+replacement (issue \#1), search-back for low-amplitude QRS (\#4), the advisory
+classifier (\#6) and forecaster (\#7), and the formal traceability matrix
+(\#9).
+
 \subsection{Functional decomposition}
 \begin{itemize}[noitemsep]
   \item \textbf{Signal source:} synthetic ECG generator, noise/artifact injection, file import.
