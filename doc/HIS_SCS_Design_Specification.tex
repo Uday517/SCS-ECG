@@ -638,7 +638,7 @@ Requirements & Modules & Main verification\\
 \midrule
 FR-01, FR-02 & SignalSource, Config & scenario tests against reference signals\\
 FR-03, FR-04 & UI, Config & latency and rendering inspection\\
-FR-05--FR-08 & Processing, RhythmAnalysis, AlarmManager & synthetic rhythms with known beats; boundary tests on limits\\
+FR-05--FR-08 & Processing, RhythmAnalysis, AlarmManager & synthetic rhythms with known beats; MIT-BIH DS1/DS2 Se/PPV at $\pm150$\,ms; boundary tests on limits\\
 FR-09, FR-10 & AlarmManager, UI & alarm state-machine tests, silence timeout\\
 FR-11 & Processing, AlarmManager & fault injection: electrode-off, noise, flat line\\
 FR-12, FR-13 & UI, role model & permission matrix tests\\
@@ -653,7 +653,7 @@ SR-01--SR-13 & cross-cutting & safety test cases derived from the hazard analysi
 
 %=====================================================================
 \section{Verification approach}
-Each requirement has a verification method (test, inspection, analysis, demonstration). Test cases cover each rhythm in FR-01, each alarm condition, each role permission, fault injection (signal stop, electrode-off, invalid limits), and a 30\,min endurance run. A traceability matrix (requirement $\rightarrow$ test) is maintained in the repository. Detector accuracy is checked on synthetic data with known beat positions and on the PTB-XL holdout fold for the advisory classifier.
+Each requirement has a verification method (test, inspection, analysis, demonstration). Test cases cover each rhythm in FR-01, each alarm condition, each role permission, fault injection (signal stop, electrode-off, invalid limits), and a 30\,min endurance run. A traceability matrix (requirement $\rightarrow$ test) is maintained in the repository. Detector accuracy is checked on synthetic data with known beat positions \emph{and} against cardiologist beat annotations of the MIT-BIH Arrhythmia Database \citep{moody}: the two calibration values are chosen on the AAMI DS1 split, frozen, and the score is reported on the untouched DS2 split with the EC57 $\pm150$\,ms matching rule. The rate on the monitor is produced by that detector, so the reported sensitivity and positive predictive value are the evidence for the displayed heart rate (SR-07). The advisory classifier is evaluated on the PTB-XL holdout fold.
 
 %=====================================================================
 \section{Assumptions, constraints and open points}
@@ -676,6 +676,7 @@ Each requirement has a verification method (test, inspection, analysis, demonstr
 \bibitem[IEC(2015)]{iec62304} IEC (2015) \emph{IEC 62304:2006+AMD1:2015 Medical device software --- Software life cycle processes}. 1.1 edn. Geneva: IEC.
 \bibitem[ISO(2019)]{iso14971} ISO (2019) \emph{ISO 14971:2019 Medical devices --- Application of risk management to medical devices}. Geneva: ISO.
 \bibitem[Kligfield et al.(2007)]{kligfield} Kligfield, P., Gettes, L.S., Bailey, J.J., Childers, R., Deal, B.J., Hancock, E.W., van Herpen, G., Kors, J.A., Macfarlane, P., Mirvis, D.M., Pahlm, O., Rautaharju, P. and Wagner, G.S. (2007) `Recommendations for the standardization and interpretation of the electrocardiogram: Part I: the electrocardiogram and its technology', \emph{Circulation}, 115(10), pp.~1306--1324.
+\bibitem[Moody and Mark(2001)]{moody} Moody, G.B. and Mark, R.G. (2001) `The impact of the MIT-BIH arrhythmia database', \emph{IEEE Engineering in Medicine and Biology Magazine}, 20(3), pp.~45--50.
 \bibitem[McSharry et al.(2003)]{mcsharry} McSharry, P.E., Clifford, G.D., Tarassenko, L. and Smith, L.A. (2003) `A dynamical model for generating synthetic electrocardiogram signals', \emph{IEEE Transactions on Biomedical Engineering}, 50(3), pp.~289--294.
 \bibitem[Pan and Tompkins(1985)]{pantompkins} Pan, J. and Tompkins, W.J. (1985) `A real-time QRS detection algorithm', \emph{IEEE Transactions on Biomedical Engineering}, BME-32(3), pp.~230--236.
 \bibitem[Venkatesh, Raza and Kvedar(2022)]{venkatesh} Venkatesh, K.P., Raza, M.M. and Kvedar, J.C. (2022) `Health digital twins as tools for precision medicine: considerations for computation, implementation, and regulation', \emph{npj Digital Medicine}, 5, 150.

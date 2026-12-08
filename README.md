@@ -77,6 +77,37 @@ event, so a nurse's acknowledgement is auditable outside the screen (FR-14, FR-1
 | one analysis tick (10 s window, FFT, detector, rules, alarms, log) | 1.2 ms mean, 2.6 ms p95 |
 | one rendered frame at 25 Hz | ~13 ms, 33 % of the 40 ms period |
 
+And the scientific number: **Se 0.983 / PPV 0.990** on 49,712 annotated beats
+from 22 MIT-BIH records the tuning never saw (see "How we know the BPM is right").
+
+## How we know the BPM is right
+
+The rate is `60 / median(last 8 RR)` from `detect_qrs` — our own detector, no
+library. Its evidence is **not** the synthetic generator (whose beats we placed
+ourselves). It is measured against cardiologist beat annotations in the MIT-BIH
+Arrhythmia Database:
+
+- parameters chosen on the AAMI **DS1** split (22 records), reported on **DS2**
+  (22 different records), AAMI EC57 matching window ±150 ms;
+- DS2 result: **Se 0.983, PPV 0.990 over 49,712 beats**;
+- the configuration that shipped won on DS1, so nothing was tuned to the
+  report split — that is the train/test discipline, applied to tuning;
+- the two weak records are the noisy ones (228: Se 0.854, 200: Se 0.898,
+  PPV 0.895); every other record is above 0.97.
+
+```matlab
+mitbih_fetch        % ~90 MB, one time, git-ignored
+validate_detector   % prints the tuning runs and the DS2 table
+```
+
+What this does **not** prove: that one particular PTB-XL patient's rate is
+right (different patients, no annotations there). For that, the review browser
+shows the record in all 12 leads: when the leads agree on a rate the number is
+trustworthy, and when they do not it says so. Low-amplitude PTB-XL records
+(issue #4) are the case where lead II alone can under-sense; other leads
+recover 8-11 of the 11 beats on the four records we checked, which is the
+argument for choosing the analysis lead per record.
+
 ## Review browser: all 21,799 PTB-XL patients
 
 `patient_browser` is the offline review tool, separate from the bedside monitor:
