@@ -44,7 +44,7 @@ end
 % ----------------------------------------------------------------------
 function S = build(P, cfg)
 S = struct('key', {}, 'label', {}, 'dataset', {}, 'expects', {}, ...
-           'note', {}, 'source', {}, 'ecg_id', {}, 's', {});
+           'note', {}, 'source', {}, 'ecg_id', {}, 'lead', {}, 's', {});
 
 T = [];
 needMeta = any(P.source == "ptbxl");
@@ -55,15 +55,19 @@ for k = 1:height(P)
     end
 
     if P.source(k) == "sim"
-        [s, ~] = generate_ecg(10, 75, P.key(k), cfg);
+        [s, info] = generate_ecg(10, 75, P.key(k), cfg);
+        lead = "II";
     else
-        [s, ~] = load_ptbxl(P.ecg_id(k), cfg, T);
+        % Auto lead: the view where the beats are best found is the one the
+        % monitor will display and alarm on (SR-07, PICK_LEAD).
+        [s, info] = load_ptbxl(P.ecg_id(k), cfg, T, "auto");
+        lead = string(info.lead);
     end
 
     S(k) = struct('key', P.key(k), 'label', P.label(k), ...
         'dataset', P.dataset(k), 'expects', P.expects(k), ...
         'note', P.note(k), 'source', P.source(k), ...
-        'ecg_id', P.ecg_id(k), 's', s);
+        'ecg_id', P.ecg_id(k), 'lead', lead, 's', s);
 end
 end
 
@@ -75,5 +79,5 @@ end
 % ----------------------------------------------------------------------
 function v = cache_version()
 % Bump when the stored layout or the extraction changes.
-v = 2;   % labels are part of the cache, so a label change rebuilds it
+v = 4;   % the cache also stores the chosen analysis lead
 end

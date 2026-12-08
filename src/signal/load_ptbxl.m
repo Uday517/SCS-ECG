@@ -1,8 +1,11 @@
-function [s, info] = load_ptbxl(ecgId, cfg, T)
+function [s, info] = load_ptbxl(ecgId, cfg, T, leadOpt)
 %LOAD_PTBXL One PTB-XL patient record as a signal source (FR-02, UC-08 alt. 3a).
 %   [S, INFO] = LOAD_PTBXL(ECGID, CFG)
 %   [S, INFO] = LOAD_PTBXL(ECGID, CFG, T) uses the metadata table T from
 %   PTBXL_METADATA instead of re-reading it (for viewers that load many records).
+%   [S, INFO] = LOAD_PTBXL(..., 'auto') chooses the analysis lead with
+%   PICK_LEAD instead of using cfg.ptbxl_lead; INFO then reports the chosen
+%   lead and the candidates it considered (leadAuto, leadTable).
 %
 %   S is the frozen SignalSource -> Processing payload, the same struct that
 %   GENERATE_ECG returns, so the record can replace the generator anywhere:
@@ -29,6 +32,7 @@ function [s, info] = load_ptbxl(ecgId, cfg, T)
 
 if nargin < 2 || isempty(cfg), cfg = config(); end
 if nargin < 3 || isempty(T),   T = ptbxl_metadata(cfg); end
+if nargin < 4, leadOpt = ""; end
 
 r = find(T.ecg_id == ecgId, 1);
 if isempty(r)
@@ -41,10 +45,19 @@ if ~isfile(base + ".hea")
         'Record %d not downloaded (%s). Run fetch_ptbxl(%d) first.', ecgId, base, ecgId);
 end
 
-rec  = read_wfdb(base);
-lead = find(rec.names == cfg.ptbxl_lead, 1);
-if isempty(lead)
-    error('signal:ptbxlLead', 'Record %d has no lead %s', ecgId, cfg.ptbxl_lead);
+rec = read_wfdb(base);
+leadAuto = false;
+leadTable = table();
+if strlength(string(leadOpt)) > 0 && lower(string(leadOpt)) == "auto"
+    pick = pick_lead(rec, cfg);
+    lead = pick.index;
+    leadAuto = true;
+    leadTable = pick.table;
+else
+    lead = find(rec.names == cfg.ptbxl_lead, 1);
+    if isempty(lead)
+        error('signal:ptbxlLead', 'Record %d has no lead %s', ecgId, cfg.ptbxl_lead);
+    end
 end
 x = rec.sig(:, lead);
 
@@ -60,7 +73,8 @@ quality = repmat(signal_quality(x, cfg), numel(t), 1);
 s = struct('t', t, 'ecg', x, 'quality', quality);
 
 info = struct('ecg_id', ecgId, 'file', rel, 'fs_record', rec.fs, ...
-              'lead', cfg.ptbxl_lead);
+              'lead', rec.names(lead), 'leadAuto', leadAuto, ...
+              'leadTable', leadTable);
 optional = ["patient_id" "age" "sex" "scp_codes" "strat_fold" ...
             "baseline_drift" "static_noise" "burst_noise" "electrodes_problems"];
 for name = optional(ismember(optional, string(T.Properties.VariableNames)))

@@ -10,8 +10,12 @@ function st = session_patient(st, entry)
 %
 %   See also SESSION_RECORD, DEMO_SIGNALS.
 
+lead = "II";
+if isfield(entry, 'lead') && strlength(string(entry.lead)) > 0
+    lead = upper(string(entry.lead));
+end
 st.patient = struct('key', string(entry.key), 'label', string(entry.label), ...
                     'dataset', string(entry.dataset), ...
                     'source', string(entry.source), ...
-                    'ecg_id', entry.ecg_id);
+                    'ecg_id', entry.ecg_id, 'lead', lead);
 end
