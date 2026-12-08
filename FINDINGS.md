@@ -193,10 +193,16 @@ on a **noise-only** trace it is worse, not better:
 44 false beats turn a noisy flat line into a "rhythm" and can mask a real
 asystole  -  the exact hazard SR-06 and H10 exist for. So the fix is not a
 constant: it needs a noise-relative threshold or search-back validated on
-MIT-BIH (issue #4, signal owner). Until then the browser flags every record
-below `cfg.low_voltage_mv` (0.63 mV for record 1) in its banner, so
-under-sensing is visible and cannot be read as a clinical finding. PTB-XL
-therefore stays out of the demo screen and stays in the review tool.
+MIT-BIH (issue #4, signal owner). The browser still flags every record below
+`cfg.low_voltage_mv` (0.63 mV for record 1) in its banner, so under-sensing
+stays visible.
+
+**Mitigated at the source instead:** the monitor now chooses its analysis lead
+per record (II, V1, V5; most beats with a plausible rhythm, ties to II). On the
+four low-amplitude records we measured, lead II found 0-3 of the beats and V1
+found 11-17 of them, so those records now show a rate. One lead feeds display
+and alarms (SR-07), the choice is logged, and the detector itself is unchanged
+- which is why issue #4 is still listed as open.
 
 ### 2.5 Small things
 

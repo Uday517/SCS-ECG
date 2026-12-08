@@ -615,6 +615,8 @@ Settings & limits, sweep speed, gain, lead & physician; nurse within physician r
 \end{tabular}
 \end{center}
 
+\paragraph{Analysis lead.} A recorded 12-lead ECG offers twelve views of the same heartbeat, and a low-amplitude view can hide the QRS from the detector's absolute floor. The monitor therefore chooses one analysis lead per record: it runs the detector on leads II, V1 and V5, accepts a view only if it yields at least three beats, a plausible rate, stable RR intervals and a usable signal, and takes the view with the most beats, ties going to lead II. The chosen lead is displayed, written to the event log, and is the single lead used for both the numeric rate and the alarms, so SR-07 holds by construction. A physician can read the choice on screen; the review browser keeps the manual twelve-lead selection.
+
 \subsection{Role views}
 \begin{itemize}[noitemsep]
   \item \textbf{Physician:} full clinical view, all controls, history, intervals, event log, export.

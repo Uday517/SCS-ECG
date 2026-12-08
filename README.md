@@ -21,7 +21,7 @@ demo_fetch         % download the demonstration records and build the local cach
 Then, without any network:
 
 ```matlab
-run_all_tests      % must print "OK: 174 checks passed."
+run_all_tests      % must print "OK: 207 checks passed."
 ecg_monitor        % the monitor: patient list, real recordings, alarms
 demo_sequence      % engine rehearsal: every rhythm, including asystole and VF
 alarm_sound_check  % plays the three alarm patterns once
@@ -101,12 +101,28 @@ validate_detector   % prints the tuning runs and the DS2 table
 ```
 
 What this does **not** prove: that one particular PTB-XL patient's rate is
-right (different patients, no annotations there). For that, the review browser
-shows the record in all 12 leads: when the leads agree on a rate the number is
-trustworthy, and when they do not it says so. Low-amplitude PTB-XL records
-(issue #4) are the case where lead II alone can under-sense; other leads
-recover 8-11 of the 11 beats on the four records we checked, which is the
-argument for choosing the analysis lead per record.
+right (different patients, no annotations there). For that the monitor uses the
+twelve views the recording already contains:
+
+**Automatic lead selection.** When a patient record is loaded, the detector is
+run on lead II, V1 and V5. A view is acceptable when it yields at least three
+beats, a plausible rate, stable RR intervals and a usable signal; the view with
+the most beats wins and a tie goes to lead II. That one lead is then used for
+both the display and the alarms (SR-07), the choice is shown in the sidebar and
+written to the event log, and it changes nothing when lead II is already good.
+
+Measured on the low-amplitude PTB-XL records that used to show no rate at all:
+
+| Record | Lead II | Chosen lead | Beats found |
+|---|---|---|---|
+| 1 | 3 of 11 | V1 | 11 |
+| 103 | 3 | V1 | 17 |
+| 2959 | 2 | V1 | 12 |
+| 7310 | 0 | V1 | 11 |
+
+That is a view of the same heartbeat, not a correction of the detector: issue
+#4 (the absolute floor) is still open for anyone who wants lead II alone to
+work on low-voltage records.
 
 ## Review browser: all 21,799 PTB-XL patients
 
@@ -274,7 +290,7 @@ Pre-flight, once, before the room fills:
 
 ```matlab
 setup
-run_all_tests        % 174 checks; if red, fix it, do not demo
+run_all_tests        % 207 checks; if red, fix it, do not demo
 alarm_sound_check    % hear the three patterns, set the volume
 demo_fetch           % only if this machine has no data yet
 close all
@@ -301,7 +317,7 @@ patient list must be populated (if it says "PTB-XL not cached", run `demo_fetch`
 | 13 | Role → **Rescue** | waveform, HR, Acknowledge only | "Field team: one button. It cannot silence the alarm, so the sound returns on its own." |
 | 14 | Role → **Patient** | big HR, "Monitoring - staff have been notified", nothing else | "SR-08: no cause, no diagnosis, no controls." |
 | 15 | Role → Physician, **Export log (CSV)** | file with patient, record, bpm and rhythm per event | "The log is append-only and carries the context of every acknowledgement (SR-09)." |
-| 16 | `run_all_tests` | `OK: 174 checks passed.` | "The merge gate, including a check of every patient in this list." |
+| 16 | `run_all_tests` | `OK: 207 checks passed.` | "The merge gate, including a check of every patient in this list." |
 
 If someone asks for diagnosis-level analysis (MI, STTC, conduction blocks), open
 `patient_browser`: the dataset labels are shown beside our chain, and the
