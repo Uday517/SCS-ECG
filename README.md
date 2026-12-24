@@ -169,10 +169,10 @@ Everything outstanding is tracked as a GitHub issue:
 | Area | Issues | Suggested owner | In `feat/demo-ready-monitor` |
 |---|---|---|---|
 | Signal | #1 band-pass, #2 quality indices, #3 VF, #4 search-back | Zahra | #3 done (VF rule + scenario); #1, #2, #4 open; mains threshold recalibrated |
-| UI | #5 role views, history, events | Areesha | done in `ecg_monitor`; the older `build_ui`/`role_monitor` still exist |
+| UI | #5 role views, history, events | Areesha | done in `ecg_monitor`; legacy `build_ui`/`role_monitor` removed |
 | ML | #6 classifier, #7 forecasting | Zoa (module currently unowned) | open; the advisory badge shows "not trained" |
 | Alarm | #8 event log + export | Uday | done (log, CSV export, ack/silence, supervisor, self-test) |
-| QA | #9 traceability + test report | Ishika | tests 29 → 130; the matrix is still missing |
+| QA | #9 traceability + test report | Ishika | 215 checks; matrix in Spec §13 (`test_traceability`); formal test report open |
 
 Pick an issue, comment "taking this", branch as `feat/<short-name>`, open a PR.
 Known problems found while building the demo are in [`FINDINGS.md`](FINDINGS.md).

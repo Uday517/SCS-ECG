@@ -15,11 +15,11 @@
 \newcommand{\PFD}{\mathrm{PFD}}
 \newcommand{\RRF}{\mathrm{RRF}}
 
-\title{Safety Analysis and Effort Estimation\\[2pt]\large Hazard analysis, SIL determination, FMEA/FTA and project estimation\\
+\title{Safety Analysis and Effort Estimation\\[2pt]\large Hazard analysis, SIL determination, FMEA/FTA, STAMP/STPA-SafeSec and project estimation\\
 ECG Monitoring, Analysis and Visualization Simulator (Medical Digital Twin)\\
 HIS -- Safety Critical Systems, Winter Semester 2026/2027}
 \author{Project team\\[4pt]Uday Kumar Reddy Ramireddy (1691328)\\ Ishika (1691740)\\ Sourabh Chittaranjan Bera (1693786)\\ Zoa Ahmed (1693773)\\ Akanksha Thakur (1691456)\\ Zahra Vora (1694374)\\ Chandana Gangadhar (1691021)\\ Areesha Sayed (1691779)\\[6pt] Supervised by Prof.\ Dr.\ Matthias F.\ Wagner}
-\date{Version 1.0 -- \today}
+\date{Version 1.2 -- \today}
 
 \begin{document}
 \maketitle
@@ -469,6 +469,88 @@ Not covered here: the clinical workflow around the device, human factors under
 time pressure, and organisational learning; those are out of scope for a
 simulator and are stated as limitations rather than analysed.
 
+\subsection{Hierarchical safety constraints}
+Following STAMP/STPA \citep{leveson2004,leveson2011}, the safety requirements SR-01--SR-13 are translated into explicit safety constraints allocated to each level of the control hierarchy and its implementing components:
+\begin{center}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.2cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{5.8cm}>{\raggedright\arraybackslash}p{3.9cm}@{}}
+\toprule
+ID & Hierarchy level & Safety constraint & Requirement, component\\
+\midrule
+SC-1 & Clinician / Role policy & Only authorised roles may alter alarm limits; Rescue and Patient roles can never disable or silence safety alarms & SR-03, SR-04, SR-08; \texttt{access\_policy.m}\\
+SC-2 & Configuration & All thresholds and timeouts reside in one validated store; out-of-bounds values are rejected, never silently clamped & SR-03, SR-12, NFR-05; \texttt{config.m}, \texttt{validate\_config.m}\\
+SC-3 & Signal processing & Processing shall output quality flags alongside beats, and shall never fabricate beats from flat-line noise & SR-06, SR-07; \texttt{detect\_qrs.m}, \texttt{signal\_quality.m}\\
+SC-4 & Rhythm analysis & Absent QRS and VF chaos checks shall execute independently of poor-quality gating so electrode-off never masks asystole & SR-06, H10; \texttt{rhythm\_rules.m}, \texttt{vf\_chaos.m}\\
+SC-5 & Alarm manager & Highest-priority alarm always dominates; silence is time-limited and automatically re-raises; every event is logged & SR-02, SR-09; \texttt{alarm\_update.m}, \texttt{event\_log\_add.m}\\
+SC-6 & Safety supervisor & Tick stalls ($>2$\,s), stale data, or self-test failures shall force a high-priority technical alarm and safe state & SR-01, SR-05, SR-12; \texttt{supervisor\_step.m}, \texttt{self\_test.m}\\
+SC-7 & User interface & Displayed HR and alarm source share one analysis lead; simulation banner is permanent; audio and visual cues run in parallel & SR-07, SR-10, FR-09; \texttt{ecg\_monitor.m}, \texttt{pick\_lead.m}\\
+SC-8 & Advisory ML layer & No control or data path may exist from \texttt{src/ml} into \texttt{src/alarm} or \texttt{src/processing}; OOD inputs are suppressed & SR-11, SR-13; \texttt{classify\_ecg.m}, \texttt{test\_wall.m}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Hazard analysis of mathematical and AI/ML algorithms}
+Because the design team directly controls the signal-processing and machine-learning algorithms, STPA is applied specifically to the algorithmic layer:
+
+\paragraph{Deterministic mathematical algorithms.}
+Four algorithmic failure modes were identified and analysed:
+\begin{enumerate}[noitemsep]
+  \item \emph{Pre-processing distortion:} aggressive smoothing or a narrow notch can attenuate QRS amplitude and depress sensitivity; moving to the specified 0.5--40\,Hz Butterworth and 50\,Hz notch (issue \#1) therefore requires re-validating the MIT-BIH DS2 score before merge.
+  \item \emph{QRS floor trade-off:} lowering \texttt{qrs\_floor} from $2\times10^{-3}$ to $5\times10^{-4}$ recovers low-voltage beats on PTB-XL record~1 (11/11 instead of 3/11), but generates 44 false beats on 0.10\,mV flat-line noise, which would mask asystole (H10). Automatic lead selection (\texttt{pick\_lead.m}) mitigates low-voltage leads without relaxing the noise floor.
+  \item \emph{VF spectral rule calibration:} a threshold tuned solely on synthetic VF (2--12\,Hz power share $\ge0.70$ and entropy $\ge0.70$) caused a false high-priority VF alarm on real PTB-XL record~1 (normal sinus rhythm at 0.70 share, 0.77 entropy). Raising the band-share threshold to 0.85 and dropping entropy as a gate eliminated false VF alarms across twelve real records while preserving synthetic VF detection (0.99 share).
+  \item \emph{Median RR window lag:} computing HR from the median of the last 8 RR intervals rejects single-beat outliers but introduces 4--5\,s onset latency on bradycardia; asystole therefore bypasses the RR median and uses a direct beat-timeout timer (4\,s).
+\end{enumerate}
+
+\paragraph{AI/ML advisory algorithms.}
+AI/ML models introduce hazards distinct from classical software bugs because they learn probabilistic decision boundaries from finite training data:
+\begin{itemize}[noitemsep]
+  \item \emph{Data and distribution hazards:} training/deployment dataset shift (e.g.\ PTB-XL 12-lead clinical ECGs vs.\ noisy or synthetic signals) and long-tail blind spots on rare rhythms.
+  \item \emph{Model and engineering hazards:} opacity of learned weights, weak formal verification guarantees, and over-confident misclassifications (H9).
+  \item \emph{Security and lifecycle hazards:} adversarial or corrupted input waveforms, unversioned model artefacts, and data leakage across patient folds.
+\end{itemize}
+Risk containment uses four architectural guardrails: (i)~strict \emph{segregation of safety domains} (the architectural wall enforced by \texttt{test\_wall.m}), (ii)~a \emph{deterministic rule-based safety harness} that owns all alarms independently of ML, (iii)~\emph{human-in-the-loop} presentation (explicit ``advisory'' badge with confidence and out-of-distribution gating, SR-13), and (iv)~\emph{lifecycle assurance} via patient-respecting PTB-XL fold-10 holdout evaluation and versioned artefacts.
+
+\subsection{STPA-SafeSec: security analysis, requirements and constraints}
+Following the STPA-SafeSec methodology \citep{friedberg} and the safety--security interdependency framework of \citet{kriaa}, security is analysed jointly with safety rather than bolted on afterwards. Safety and security interact in four ways in SCS-ECG:
+\begin{itemize}[noitemsep]
+  \item \emph{Conditional dependency:} alarm limit integrity (SR-03, SR-04) depends on role authentication and configuration integrity (SEC-01, SEC-02).
+  \item \emph{Mutual reinforcement:} strict WFDB/CSV input validation (SEC-03) and append-only audit logging (SEC-04) protect both against corrupted files and against deliberate tampering.
+  \item \emph{Antagonism:} strict session lockouts or multi-step authentication would delay emergency alarm acknowledgement. \textbf{Conflict resolution policy:} following the IEC~61508 / IEC~15408 combined lifecycle, \emph{safety takes precedence over security whenever they conflict}; therefore the Rescue role displays the live ECG and allows immediate alarm acknowledgement without an authentication barrier, while denying limit changes and alarm silencing.
+  \item \emph{Independency:} permanent simulation watermarking (SR-10) has no security conflict.
+\end{itemize}
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{5.0cm}>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+ID & Threat / loss & Security requirement & Security constraint \& component\\
+\midrule
+SEC-01 & Unauthorised limit change or alarm silencing & Role-based access control shall restrict configuration and patient switching to Physician, and silence/export to Physician/Nurse & SECC-1: enforce role matrix on every mutating call (\texttt{access\_policy.m}, \texttt{session\_setting.m})\\
+SEC-02 & Malicious or corrupt configuration tampering & Configuration values shall be validated against hard-coded safety bounds at startup and on every edit & SECC-2: reject out-of-range parameters and trigger self-test failure (\texttt{validate\_config.m}, \texttt{self\_test.m})\\
+SEC-03 & Crafted or corrupted ECG import (WFDB/CSV) & File readers shall validate headers, sample counts, checksums and NaN/Inf bounds before entering processing & SECC-3: reject malformed formats/checksums (\texttt{read\_wfdb.m}, \texttt{read\_mitbih.m})\\
+SEC-04 & Tampering with clinical/alarm audit trail & The event log shall be append-only in memory and export immutable timestamped CSV snapshots with role and patient context & SECC-4: expose no delete/edit API on the log (\texttt{event\_log\_add.m}, \texttt{event\_log\_export.m})\\
+SEC-05 & Adversarial ML input or poisoned model artefact & ML models shall be versioned artefacts strictly isolated from the deterministic alarm path; OOD inputs shall be discarded & SECC-5: enforce zero code path from \texttt{src/ml} to \texttt{src/alarm} (\texttt{test\_wall.m}, \texttt{classify\_ecg.m})\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Balgos (2012) analysis and design improvements achieved}
+\paragraph{Lessons from Balgos (2012).}
+In his MIT thesis, \citet{balgos2012} applied STAMP/CAST to a field accident involving a complex medical diagnostic analyser and performed a gap analysis against the manufacturer's regulatory FMECA. FMECA captured isolated hardware component failures, but missed timing-cycle conflicts between concurrent controllers, inadequate feedback to operators during wash/calibration states, and socio-technical pressures where backup units failed for the same systemic cause. That result directly motivates SCS-ECG's combined methodology: classical FMEA/FTA quantifies single-channel reliability and cut sets (Sections~6--7), while STPA and STPA-SafeSec uncover cross-module interaction flaws (quality vs.\ asystole, rendering vs.\ analysis, advisory vs.\ alarm, and safety vs.\ security).
+
+\paragraph{Did the safety and security analysis improve the design?}
+Yes. Six concrete architectural and algorithmic changes in \texttt{SCS-ECG} came directly from this analysis rather than from initial functional requirements:
+\begin{enumerate}[noitemsep]
+  \item \textbf{Quality-independent asystole path (H10 / UCA-1):} a flat line never lets the signal-quality gate suppress the asystole timer; electrode-off is raised in parallel, never instead of asystole.
+  \item \textbf{Mechanically enforced architectural wall (H9 / UCA-6 / SEC-05):} \texttt{test\_wall.m} scans \texttt{src/alarm} and \texttt{src/processing} on every test run to prove zero dependency on \texttt{src/ml}.
+  \item \textbf{Real-data VF recalibration (UCA-2):} testing against real PTB-XL records exposed a false VF alarm on normal sinus rhythm and led to tightening the 2--12\,Hz band-share criterion from 0.70 to 0.85.
+  \item \textbf{Automatic analysis lead selection (H3 / H10):} \texttt{pick\_lead.m} selects the cleanest view among II, V1 and V5 per record without lowering the noise floor, eliminating false asystole on low-voltage PTB-XL records while keeping one shared lead for display and alarms (SR-07).
+  \item \textbf{Rejection instead of silent clamping (H5 / UCA-7 / SEC-02):} invalid limit edits are rejected and logged rather than silently clamped, preventing hidden configuration drift.
+  \item \textbf{Safety-over-security Rescue view (STPA-SafeSec antagonism):} the Rescue role requires no login wall to view or acknowledge an active alarm, but removes the Silence button so a field responder cannot leave a life-threatening alarm permanently quiet.
+\end{enumerate}
+
 %=====================================================================
 \section{Traceability from hazards to requirements and tests}
 \begin{center}
@@ -715,7 +797,7 @@ FMEA / FMECA & inductive & effect of each component failure, criticality & Secti
 FTA & deductive & combinations of basic events that cause one top event & Section~6.3\\
 ETA & inductive & sequences from one initiating event to outcomes & Section~A.5\\
 HAZOP & inductive & deviations of process parameters & not applied (no continuous process)\\
-STPA & systemic & unsafe control actions, not component failures & named as future work\\
+STPA / STPA-SafeSec & systemic & unsafe control actions and security--safety conflicts & Section~8\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -810,13 +892,18 @@ no alarm & $0.0014$ & harm possible (device contribution)\\
 %=====================================================================
 \begin{thebibliography}{99}
 \small
+\bibitem[Balgos(2012)]{balgos2012} Balgos, V.H. (2012) \emph{A systems theoretic application to design for the safety of medical diagnostic devices}. MSc thesis. Massachusetts Institute of Technology.
 \bibitem[Boehm et al.(2000)]{boehm} Boehm, B., Abts, C., Brown, A.W., Chulani, S., Clark, B.K., Horowitz, E., Madachy, R., Reifer, D. and Steece, B. (2000) \emph{Software cost estimation with COCOMO II}. Upper Saddle River, NJ: Prentice Hall.
+\bibitem[Friedberg et al.(2017)]{friedberg} Friedberg, I., McLaughlin, K., Smith, P., Laverty, D. and Sezer, S. (2017) `STPA-SafeSec: safety and security analysis for cyber-physical systems', \emph{Journal of Information Security and Applications}, 34, pp.~183--196.
 \bibitem[IEC(2010)]{iec61508} IEC (2010) \emph{IEC 61508:2010 Functional safety of electrical/electronic/programmable electronic safety-related systems}, Parts 1--7. 2nd edn. Geneva: IEC.
 \bibitem[IEC(2011)]{iec60601-2-27} IEC (2011) \emph{IEC 60601-2-27:2011 Medical electrical equipment --- Part 2-27: Particular requirements for the basic safety and essential performance of electrocardiographic monitoring equipment}. 3rd edn. Geneva: IEC.
 \bibitem[IEC(2012)]{iec60601-1-8} IEC (2012) \emph{IEC 60601-1-8:2006+AMD1:2012 Medical electrical equipment --- Part 1-8: General requirements for basic safety and essential performance --- Collateral standard: general requirements, tests and guidance for alarm systems}. 2.1 edn. Geneva: IEC.
 \bibitem[IEC(2015)]{iec62304} IEC (2015) \emph{IEC 62304:2006+AMD1:2015 Medical device software --- Software life cycle processes}. 1.1 edn. Geneva: IEC.
 \bibitem[ISO(2019)]{iso14971} ISO (2019) \emph{ISO 14971:2019 Medical devices --- Application of risk management to medical devices}. Geneva: ISO.
+\bibitem[Kriaa et al.(2015)]{kriaa} Kriaa, S., Pietre-Cambacedes, L., Bouissou, M. and Halgand, Y. (2015) `A survey of approaches combining safety and security for industrial control systems', \emph{Reliability Engineering \& System Safety}, 139, pp.~156--178.
 \bibitem[Leveson(1995)]{leveson1995} Leveson, N.G. (1995) \emph{Safeware: system safety and computers}. Reading, MA: Addison-Wesley.
+\bibitem[Leveson(2004)]{leveson2004} Leveson, N.G. (2004) `A new accident model for engineering safer systems', \emph{Safety Science}, 42(4), pp.~237--270.
+\bibitem[Leveson(2011)]{leveson2011} Leveson, N.G. (2011) \emph{Engineering a safer world: systems thinking applied to safety}. Cambridge, MA: MIT Press.
 \bibitem[Ladkin(2008)]{ladkin} Ladkin, P.B. (2008) \emph{An overview of IEC 61508 on E/E/PE functional safety}. Bielefeld: Causalis Limited and University of Bielefeld.
 \bibitem[McCabe(1976)]{mccabe} McCabe, T.J. (1976) `A complexity measure', \emph{IEEE Transactions on Software Engineering}, SE-2(4), pp.~308--320.
 \bibitem[Stamatelatos et al.(2002)]{stamatelatos} Stamatelatos, M., Vesely, W., Dugan, J., Fragola, J., Minarick, J. and Railsback, J. (2002) \emph{Fault tree handbook with aerospace applications}. Washington, DC: NASA Office of Safety and Mission Assurance.

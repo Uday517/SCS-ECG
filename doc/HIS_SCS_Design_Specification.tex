@@ -6,7 +6,7 @@
 \usepackage{amsmath}
 \usepackage{xcolor}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
 \usepackage[protrusion=true,expansion=false]{microtype}
 \usepackage[authoryear,round,sort]{natbib}
 \setlength{\emergencystretch}{1.5em}
@@ -15,7 +15,7 @@
 \title{Design Specification\\[2pt]\large ECG Monitoring, Analysis and Visualization Simulator (Medical Digital Twin)\\
 HIS -- Safety Critical Systems, Winter Semester 2026/2027}
 \author{Project team\\[4pt]Uday Kumar Reddy Ramireddy (1691328)\\ Ishika (1691740)\\ Sourabh Chittaranjan Bera (1693786)\\ Zoa Ahmed (1693773)\\ Akanksha Thakur (1691456)\\ Zahra Vora (1694374)\\ Chandana Gangadhar (1691021)\\ Areesha Sayed (1691779)\\[6pt] Supervised by Prof.\ Dr.\ Matthias F.\ Wagner}
-\date{Version 1.1 -- \today}
+\date{Version 1.2 -- \today}
 
 \begin{document}
 \maketitle
@@ -28,10 +28,10 @@ HIS -- Safety Critical Systems, Winter Semester 2026/2027}
 
 \section{Introduction}
 \subsection{Purpose}
-This document specifies the ECG monitoring, analysis and visualization simulator. It is derived from the lab sheet, the lecture slides and the domain literature reviewed in the companion literature review, and it is baselined as v1.0 at milestone M2. The hazard, risk and safety-integrity analysis that belongs to it is a separate document (\emph{Safety Analysis and Effort Estimation}); its results are reflected in the safety requirements of Section~6.
+This document specifies the ECG monitoring, analysis and visualization simulator. It is derived from the lab sheet, the lecture slides and the domain literature reviewed in the companion literature review, and it is baselined as v1.0 at milestone M2 (updated to v1.2 post-M3). The hazard, risk, safety-integrity and STPA-SafeSec security analysis that belongs to it is a separate document (\emph{Safety Analysis and Effort Estimation}); its results are reflected in the safety requirements of Section~\ref{sec:sr}.
 
 \subsection{Scope and system context}
-The system is a Matlab application with graphical displays and buttons that implements a Medical Digital Twin of the heart's electrical activity: it acquires ECG signals --- synthetic generator plus recorded data such as the PTB-XL database \citep{ptbxl} --- analyses them (rhythm detection plus a classification/forecast component) and presents them as a bedside monitor. The basic specification is researched by the team from the lab sheet, the lectures and the literature \citep{venkatesh}. Orientation standards are IEC~62304, ISO~14971, IEC~60601-2-27 and IEC~60601-1-8 \citep{iec62304,iso14971,iec60601-2-27,iec60601-1-8}; the engineering process follows SWEBOK \citep{swebok}, and the safety-integrity assumption (SIL~2 for the alarm function) follows IEC~61508 \citep{iec61508}. The system is for education and is never used on patients. A permanent banner ``SIMULATION -- NOT FOR CLINICAL USE'' is shown. For the choice of methods we use a working integrity level of SIL~2 for the alarm function (IEC 61508 orientation); this assumption is to be confirmed with the lecturer (Section~20).
+The system is a Matlab application with graphical displays and buttons that implements a Medical Digital Twin of the heart's electrical activity: it acquires ECG signals --- synthetic generator plus recorded data such as the PTB-XL database \citep{ptbxl} --- analyses them (rhythm detection plus a classification/forecast component) and presents them as a bedside monitor. The basic specification is researched by the team from the lab sheet, the lectures and the literature \citep{venkatesh}. Orientation standards are IEC~62304, ISO~14971, IEC~60601-2-27 and IEC~60601-1-8 \citep{iec62304,iso14971,iec60601-2-27,iec60601-1-8}; the engineering process follows SWEBOK \citep{swebok}, and the safety-integrity assumption (SIL~2 for the alarm function) follows IEC~61508 \citep{iec61508}. The system is for education and is never used on patients. A permanent banner ``SIMULATION -- NOT FOR CLINICAL USE'' is shown. For the choice of methods we use a working integrity level of SIL~2 for the alarm function (IEC 61508 orientation); this assumption is to be confirmed with the lecturer (Section~\ref{sec:open}).
 
 \begin{samepage}
 \subsection{Definitions}
@@ -460,13 +460,54 @@ The history buffer is dimensioned from the specification values: 250\,Hz $\times
   \node[obj] (rhy) at (5.6,-1.6) {RhythmAnalysis};
   \node[obj] (alm) at (2.8,-3.2) {AlarmManager};
   \node[obj] (sup) at (8.4,-3.2) {SafetySupervisor};
+  \node[obj,fill=green!10] (ml) at (11.2,-1.6) {AdvisoryML};
   \draw[m] (ui)-- node[above,font=\tiny]{1: select scenario} (src);
   \draw[m] (src)-- node[above,font=\tiny]{2: samples} (prc);
   \draw[m] (prc)-- node[above,font=\tiny]{3: beats} (rhy);
   \draw[m] (rhy)-- node[left,font=\tiny]{4: rhythm} (alm);
   \draw[m] (alm)-- node[left,font=\tiny]{5: alarm} (ui);
   \draw[m,dashed] (sup)-- node[above,font=\tiny]{6: watchdog} (alm);
-  \draw[m,dashed] (rhy)-- node[right,font=\tiny]{7: features (ML)} (sup);
+  \draw[m,dashed] (prc)-- node[right,font=\tiny]{7: window (advisory)} (ml);
+  \draw[m,dashed] (ml.south) -- ++(0,-2.3) -| node[below,pos=0.25,font=\tiny]{8: badge only (never to AlarmManager)} (ui.south);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Design-level activity chart: one 40\,ms monitor tick (\texttt{session\_step}).}
+The activity chart maps directly to the MATLAB function calls executed on every 25\,Hz tick, showing the deterministic safety path and the isolated advisory branch (SR-11):
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,
+  act/.style={draw,rounded corners=4pt,align=center,minimum width=3.4cm,minimum height=0.62cm,fill=blue!8},
+  adv/.style={draw,dashed,rounded corners=4pt,align=center,minimum width=3.1cm,minimum height=0.62cm,fill=green!10},
+  dec/.style={draw,diamond,aspect=2.4,align=center,inner sep=1.5pt,fill=orange!10},
+  a/.style={-{Stealth[length=1.6mm]}}]
+  \node[circle,fill=black,inner sep=2.2pt] (start) at (0,0) {};
+  \node[act] (step) at (0,-0.85) {Advance 10\,s window\\(\texttt{session\_step})};
+  \node[act] (pre)  at (0,-1.85) {Filter \& quality\\(\texttt{preprocess\_ecg}, \texttt{signal\_quality})};
+  \node[act] (qrs)  at (0,-2.85) {Detect beats \& HR\\(\texttt{detect\_qrs})};
+  \node[act] (rhy)  at (0,-3.85) {Deterministic rules \& VF\\(\texttt{rhythm\_rules}, \texttt{vf\_chaos})};
+  \node[act] (alm)  at (0,-4.85) {Update alarms \& log\\(\texttt{alarm\_update}, \texttt{event\_log\_add})};
+  \node[act] (sup)  at (0,-5.85) {Watchdog \& staleness\\(\texttt{supervisor\_step})};
+  \node[dec] (frz)  at (0,-6.95) {Frozen?};
+  \node[act] (ren)  at (-3.2,-8.05) {Redraw trace, HR,\\banner, audio};
+  \node[act] (frzren) at (3.2,-8.05) {Keep trace fixed;\\update banner, audio};
+  \node[adv] (ml)   at (5.2,-2.85) {Advisory classifier\\(\texttt{classify\_ecg})};
+  \node[adv] (ood)  at (5.2,-4.35) {OOD check \& badge\\(display only, SR-13)};
+  \node[circle,draw,thick,inner sep=3.2pt] (end) at (0,-9.05) {};
+  \node[circle,fill=black,inner sep=1.8pt] at (0,-9.05) {};
+  \draw[a] (start)--(step);
+  \draw[a] (step)--(pre);
+  \draw[a] (pre)--(qrs);
+  \draw[a] (qrs)--(rhy);
+  \draw[a] (rhy)--(alm);
+  \draw[a] (alm)--(sup);
+  \draw[a] (sup)--(frz);
+  \draw[a] (frz.west) -| node[above,pos=0.25,font=\tiny]{no} (ren.north);
+  \draw[a] (frz.east) -| node[above,pos=0.25,font=\tiny]{yes} (frzren.north);
+  \draw[a] (ren.south) |- (end.west);
+  \draw[a] (frzren.south) |- (end.east);
+  \draw[a,dashed] (pre.east) -| node[above,pos=0.25,font=\tiny]{filtered window} (ml.north);
+  \draw[a,dashed] (ml)--(ood);
+  \draw[a,dashed] (ood.south) |- (frzren.east);
 \end{tikzpicture}
 \end{center}
 
@@ -697,13 +738,13 @@ SR-13 & ML module, UI & \texttt{test\_wall}: the advisory output cannot change t
 Each requirement has a verification method (test, inspection, analysis, demonstration). Test cases cover each rhythm in FR-01, each alarm condition, each role permission, fault injection (signal stop, electrode-off, invalid limits), and a 30\,min endurance run. A traceability matrix (requirement $\rightarrow$ test) is maintained in the repository. Detector accuracy is checked on synthetic data with known beat positions \emph{and} against cardiologist beat annotations of the MIT-BIH Arrhythmia Database \citep{moody}: the two calibration values are chosen on the AAMI DS1 split, frozen, and the score is reported on the untouched DS2 split with the EC57 $\pm150$\,ms matching rule. The rate on the monitor is produced by that detector, so the reported sensitivity and positive predictive value are the evidence for the displayed heart rate (SR-07). The advisory classifier is evaluated on the PTB-XL holdout fold.
 
 %=====================================================================
-\section{Assumptions, constraints and open points}
+\section{Assumptions, constraints and open points}\label{sec:open}
 \begin{enumerate}[noitemsep]
   \item The basic specification is researched by the team (lecture 5); there is no specification file to wait for. Conflicts between sources are resolved in favour of the lab sheet and the lecture.
   \item The digital-twin analysis covers classification (must) and forecasting (should); neither is part of the safety path.
-  \item One lead is analysed at a time. For a recorded 12-lead ECG the monitor chooses that lead per record (II, V1 or V5, section~\ref{sec:ui}); combining leads into one decision is out of scope, because SR-07 requires the displayed rate and the alarm to come from the same beats.
+  \item One lead is analysed at a time. For a recorded 12-lead ECG the monitor chooses that lead per record (II, V1 or V5, Section~\ref{sec:ui}); combining leads into one decision is out of scope, because SR-07 requires the displayed rate and the alarm to come from the same beats.
   \item All numeric defaults are team values stored in \texttt{config.m} and confirmed at milestone M2.
-  \item Resolved in v1.1: the audible alarm is required and is implemented as a synthesised pattern per priority, with the visual signal always in parallel (section 9.3).
+  \item Resolved in v1.1: the audible alarm is required and is implemented as a synthesised pattern per priority, with the visual signal always in parallel (Section~\ref{sec:ui}).
   \item Resolved in v1.1: the mandatory rhythm set is the six classes of FR-06 (normal, bradycardia, tachycardia, irregular, PVC present, asystole) plus VF and the two technical conditions electrode-off and no-signal.
 \end{enumerate}
 \clearpage

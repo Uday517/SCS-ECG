@@ -35,7 +35,7 @@ Run it:
 ```matlab
 setup
 demo_fetch           % one time, needs network
-run_all_tests        % OK: 174 checks passed.
+run_all_tests        % OK: 215 checks passed.
 ecg_monitor          % the bedside monitor, real patients
 patient_browser      % review the whole dataset
 alarm_sound_check    % plays the three alarm patterns once
@@ -46,59 +46,11 @@ alarm_sound_check    % plays the three alarm patterns once
 Each item names the file, what is wrong, and a suggested fix. Severity is my
 judgement, not a team decision.
 
-### 2.1 Blocking for a clean demo / merge
+### 2.1 Blocking for a clean demo / merge — RESOLVED (24 Dec 2026)
 
-**(a) `src/ui/ecg_monitor.zip` is a binary in git.** 9.7 kB archive added with
-the ECG_UI merge. `AGENTS.md` rule 5 forbids binary artefacts, and nobody can
-review a zip in a diff. *Suggested:* delete it in a separate commit (git keep
-history) and keep the source `.m` files. I did not delete it — it is someone
-else's file.
-
-**(b) `src/ui/run_tests.m` cannot run.** It calls functions and signatures
-that do not exist in this repository:
-
-| call | what exists |
-|---|---|
-| `ecg_generate(...)` | `generate_ecg(...)` |
-| `classify_rhythm(...)` | `detect_qrs` + `rhythm_rules` |
-| `alarm_init()` | now exists (this branch), but it was not there before |
-| `alarm_step(S, t, ...)` | `alarm_update(st, rhythm, cfg, tNow)` |
-| `alarm_silence(S, 10, L)` | `alarm_silence(st, cfg, tNow, role)` |
-| `default_limits()` | does not exist |
-| `apply_limit_change(...)` | does not exist |
-| `detect_qrs(ecg_generate('nsr',10,2), 250)` | second argument must be a config struct, not 250 |
-| `ecg_generate('nsr_then_asystole', ...)` | no such scenario |
-
-So `run_tests` errors on its first line. It also duplicates what
-`run_all_tests` already does, with different names. *Suggested:* delete it, or
-port the two unique checks (alarm timing over a whole 40 s run, limit-change
-rejection) into `test/` where the merge gate runs them. I ported the equivalent
-checks into `test_alarm_state.m` and they pass.
-
-**(c) Two alarm implementations and two config systems.**
-`src/ui/alarm_step.m` implements the alarm decision with a different state
-struct and different field names (`L.stale_s`, `L.silence_s`, `L.hr_high`), and
-`role_monitor.m` has its *own* `cfg` struct (lines 37-49) with thresholds that
-must stay in step with `config.m` (NFR-05 violation). Two implementations of a
-safety function is exactly what SR-11 asks us not to do: a reviewer cannot
-prove both. *Suggested:* `alarm_step.m` becomes a thin wrapper over
-`alarm_update` or is deleted; `role_monitor` reads `config()`.
-
-**(d) `build_ui.m` scenario names do not exist.** The drop-down offers
-`'normal','tachy','brady','asystole','vf'`, but `generate_ecg` understands
-`"normal","bradycardia","tachycardia","asystole","lead_off"` (now also
-`irregular","pvc","vf","noisy"`). `"tachy"` and `"brady"` fall into the
-`else` branch and generate a **normal rhythm at the spinner rate**, so the two
-named buttons do not do what they say. *Suggested:* use the canonical names,
-or have `generate_ecg` reject an unknown rhythm instead of silently defaulting
-— the second is the safer long-term fix.
-
-**(e) `role_policy.m`: nurse may run scenarios.** `showScenario = true` for
-the nurse, while UC-08 gives scenario selection to the tester/lecturer only.
-Not dangerous in a simulator, but the permission table is a safety artefact
-(SR-04) and should match the specification. *Suggested:* decide whether the
-scenario strip is a tester function or a staff function and update UC-08 or
-the policy, not both.
+All five blocking items below were resolved on `feat/demo-ready-monitor`:
+- **(a)–(d)** Removed orphaned legacy/WIP files from `origin/ECG_UI`: `src/ui/ecg_monitor.zip`, `src/ui/run_tests.m`, `src/ui/alarm_step.m`, `src/ui/role_monitor.m`, `src/ui/build_ui.m`, and `src/ui/safety_calcs.m`. Only one alarm path (`src/alarm/`) and one configuration store (`src/config/config.m`) remain (NFR-05, SR-11).
+- **(e)** Fixed `src/ui/role_policy.m` so `showScenario = false` for the Nurse role (UC-08, SR-04), enforced in `test/test_access.m`.
 
 ### 2.2 Safety-relevant behaviour I had to decide
 
@@ -211,7 +163,7 @@ and alarms (SR-07), the choice is logged, and the detector itself is unchanged
 
 ### 2.5 Small things
 
-- `AGENTS.md` said "16 checks", `README.md` said 29 and Sourabh's branch said 45. Now 149.
+- `AGENTS.md` and `README.md` are now aligned at 215 checks (`run_all_tests`).
 - `doc/screenshots/*.png` are binary artefacts in the PTB-XL branch (1.5 MB).
   Acceptable as documentation, but they will grow; consider Git LFS or a
   `docs/` site. (Pre-existing decision, not mine.)
@@ -291,24 +243,12 @@ promising what the code does not do:
 
 ---
 
-## 5. What the current exercise sheets still ask for (LT08, TL07, lecture 8)
+## 6. Course exercise deliverables (LT08, LT09, LT10)
 
-Read together with the two documents that exist, these are the deliverable
-gaps that are **not** software bugs and that this branch does not close:
-
-| Exercise asks for | State in the repository | Where it belongs |
-|---|---|---|
-| Domain model: use cases, use-case texts, UML (use case, sequence, collaboration, activity) | use-case table + four formal texts + one sequence and one collaboration diagram in the specification | `doc/HIS_SCS_Design_Specification.tex` §3–4, §8.5 |
-| Design model for the architecture | module table, interfaces, two state machines, timing budget | specification §8–9 |
-| Classical hazard analysis (FMEA, FTA, ETA) | FMEA, qualitative FTA, ETA and LOPA are present | safety analysis |
-| **STAMP/STPA summary and application** | only named as "future work" (safety analysis, line 629) | safety analysis — **missing** |
-| Safety plan | safety plan section present; the STAMP "system safety plan" checklist (traceability of constraints to code, hazard audit log) is not | safety analysis + issue #9 |
-| Mathematical model for monitoring/analysis | sections 7.1–7.6, now updated to what the code actually does | specification §7 |
-| Updated project plan / estimation | plan exists; effort and schedule were not revised after the demo branch | project plan |
-| Simulink principles (LT08 task 1) | nothing in the repository | team presentation, not the code |
-
-The shortest path to a defensible M3 submission is therefore: (1) add the
-STAMP/STPA section and the control-structure diagram to the safety analysis,
-(2) turn the requirement tags that are now in the code and in the tests into
-the traceability matrix (issue #9), (3) update the project plan's remaining
-effort against what is actually left above.
+Updated 24 Dec 2026: Design-level UML activity chart (`Design Specification` §9.5),
+STAMP/STPA hierarchical safety constraints (`Safety Analysis` §8.5), mathematical &
+AI/ML hazard analysis (§8.6), STPA-SafeSec security analysis (§8.7), Balgos (2012)
+thesis lessons and design improvements (§8.8), and the combined Safety & Security
+Plan + KW 52 schedule/risk update (`Project Plan` v1.2) are now complete and build
+clean. Only standalone lecture presentation tasks (Simulink overview in LT08 Task 1
+and CAST accident case study in LT10 Task 2) remain outside the repository.
