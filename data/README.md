@@ -14,6 +14,34 @@ test data is regenerated deterministically.
   5 superclasses (NORM, MI, STTC, CD, HYP).
 - Licence **CC BY 4.0** — attribution required. Cite Wagner et al., *Scientific Data* 7:154 (2020).
 
+### Getting it into the monitor
+
+Patient recordings come from PhysioNet: <https://physionet.org/content/ptb-xl/1.0.3/>.
+Base MATLAB plus the Signal Processing Toolbox are enough; no WFDB toolbox is needed.
+
+```matlab
+demo_fetch               % the demonstration set: 6 records + local cache, one time
+fetch_ptbxl(1:20)        % any other records, 120 kB each
+[s, info] = load_ptbxl(1);   % lead II in mV at 250 Hz, same struct as generate_ecg
+ecg_monitor              % the monitor; it reads the cache, never the network
+```
+
+`demo_fetch` is all the demonstration needs. It writes `data/ptbxl/` and one
+cache file `data/cache/demo_signals.mat`; both are git-ignored. After it has run
+once, the monitor opens and switches patients without touching the disk or the
+network, and `patient_browser` downloads only records you ask for.
+
+| Function | Does |
+|---|---|
+| `fetch_ptbxl(ids)` | downloads `ptbxl_database.csv`, `scp_statements.csv` and the records' `.hea`/`.dat` |
+| `load_ptbxl(id)` | returns `s` (`t`, `ecg`, `quality`) plus `info` (labels, `strat_fold`, flags) |
+| `read_wfdb(base)` | the format-16 reader underneath; rejects bad checksums and other formats |
+| `ptbxl_metadata()` | the metadata table, for picking records and folds |
+
+Settings are in `config.m` (`ptbxl_records` "hr"/"lr", `ptbxl_lead`, `ptbxl_demo_id`).
+For the whole dataset, download the ZIP from the page above and unpack it so that
+`data/ptbxl/ptbxl_database.csv` and `data/ptbxl/records500/` exist. `data/ptbxl/` is git-ignored.
+
 ### Reading it
 
 | Route | Notes |
@@ -34,6 +62,21 @@ The whole set as doubles ≈ 10.5 GB at 500 Hz, ≈ 2.1 GB at 100 Hz — batch i
 
 `strat_fold` 1–10 is **patient-respecting**: 1–8 train, 9 validation, 10 test.
 Touch fold 10 once. Never split by `ecg_id` (2,930 patients have more than one record).
+
+## MIT-BIH (detector validation)
+
+PTB-XL has no beat annotations, so the QRS detector is scored against the
+MIT-BIH Arrhythmia Database (`mitdb` v1.0.0, 360 Hz, 2 leads, format 212,
+cardiologist beat annotations). One command fetches the AAMI split (~90 MB):
+
+```matlab
+mitbih_fetch        % 44 records into data/mitbih/ (git-ignored)
+validate_detector   % tune on DS1, report on DS2
+```
+
+`read_mitbih` and `read_atr` are our own readers; they are checked
+sample-for-sample against the reference WFDB reader and against a record
+written byte by byte in `test_mitbih`.
 
 ## Synthetic data
 

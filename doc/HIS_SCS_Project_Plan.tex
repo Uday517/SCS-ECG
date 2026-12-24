@@ -27,12 +27,12 @@
 \title{Software Project Plan\\[2pt]\large ECG Monitoring, Analysis and Visualization Simulator\\
 HIS -- Safety Critical Systems, Winter Semester 2026/2027}
 \author{Project team\\[4pt]Uday Kumar Reddy Ramireddy (1691328)\\ Ishika (1691740)\\ Sourabh Chittaranjan Bera (1693786)\\ Zoa Ahmed (1693773)\\ Akanksha Thakur (1691456)\\ Zahra Vora (1694374)\\ Chandana Gangadhar (1691021)\\ Areesha Sayed (1691779)\\[6pt] Supervised by Prof.\ Dr.\ Matthias F.\ Wagner}
-\date{Version 0.1 -- \today}
+\date{Version 1.2 -- \today}
 
 \begin{document}
 \maketitle
 \begin{center}\small
-\textbf{Status:} living document. Open points are collected in Appendix~A.3; all numeric values are team defaults stored in the configuration file and confirmed at milestone M2.
+\textbf{Status:} living document (updated post-M3, KW~52, for LT09/LT10). Open points are collected in Appendix~A.3; numeric defaults are stored in \texttt{src/config/config.m} and verified by \texttt{validate\_config}.
 \end{center}
 \newpage
 \tableofcontents
@@ -143,12 +143,13 @@ The two estimates agree within 2\%. We plan with \textbf{370\,h} plus \textbf{15
     \item \emph{Safety management:} develop safety plans (this section), monitor safety incidents (defects with safety impact are tracked as ``safety issues'' in the issue tracker), manage safety-related suppliers (only external component: Matlab and its toolboxes, plus optional public data; recorded in the configuration list).
     \item \emph{Safety engineering:} identify hazards, accidents and sources of hazards $\rightarrow$ analyse hazards and perform risk assessment $\rightarrow$ define and maintain safety requirements $\rightarrow$ design for safety $\rightarrow$ support safety acceptance.
   \end{itemize}
-  \item \textbf{Hazard and risk analysis:} Preliminary Hazard Analysis (KW~48--49), FMEA of the main functions (signal acquisition, QRS detection, alarm logic, display), Fault Tree Analysis for the top event ``life-threatening rhythm is not alarmed''. Risks are classified (severity $\times$ likelihood) and judged against the \emph{ALARP} principle \citep{smith}; each hazard maps to a safety requirement (SR-xx) and a test case.
+  \item \textbf{Hazard and risk analysis:} Preliminary Hazard Analysis (KW~48--49), Software and Process FMEA of the main functions (signal acquisition, QRS detection, alarm logic, display), Fault Tree Analysis for the top event ``life-threatening rhythm is not alarmed'', Event Tree Analysis, and systemic \textbf{STAMP/STPA} and \textbf{STPA-SafeSec} analyses (companion \emph{Safety Analysis and Effort Estimation}, Sections~4--8). Risks are classified (severity $\times$ likelihood) and judged against the \emph{ALARP} principle \citep{smith}; each hazard maps to safety requirements (SR-01--SR-13), hierarchical safety constraints (SC-1--SC-8), and automated tests.
+  \item \textbf{STAMP/STPA system safety plan tasks:} in line with the lecture's system safety plan checklist \citep{leveson}, safety-critical components, functions and data structures (\texttt{src/alarm/*}, \texttt{src/processing/*}, \texttt{src/config/*}) are explicitly identified to all developers; the boundary between critical and non-critical components is enforced mechanically by \texttt{test\_wall}; hazards, review findings and their resolutions are tracked in the Git issue tracker and \texttt{FINDINGS.md} as the project's hazard audit log; and requirement-to-test traceability is checked on every run by \texttt{test\_traceability}.
   \item \textbf{Safety integrity orientation (IEC 61508).} The simulator is not certified. To select methods in a defensible way we assume a \emph{working integrity level of SIL~2} for the alarm function; the level is derived in the companion \emph{Safety Analysis and Effort Estimation} (risk matrix and LOPA, Section~5) and is to be confirmed with the lecturer (Appendix~A.3). Consequences taken from the IEC 61508 \citep{iec61508} recommendation tables in the lecture: structured design, modularisation, project management and observance of standards (all highly recommended); semi-formal methods, fault detection and diagnosis, checklists, simulation and graceful degradation (recommended or highly recommended); \emph{artificial-intelligence fault correction and dynamic reconfiguration are not recommended}. Therefore the alarm path uses deterministic, reviewable algorithms only; machine learning is confined to the digital-twin analysis, which is advisory and can never suppress or delay an alarm.
   \item \textbf{Architectural containment} (lecture principle): a simple deterministic safety monitor (range checks, plausibility, watchdog) owns the safety function; any more complex processing (e.g.\ the AI/ML classifier or forecaster) stays outside the safety path and degrades to a safe state (``NO SIGNAL'' / technical alarm).
   \item \textbf{Orientation standards for the biomedical domain} (as listed in the lecture): IEC 62304, ISO 14971 and IEC 60601 series, plus IEC 60601-2-27 (ECG monitors) and IEC 60601-1-8 (alarms) \citep{iec62304,iso14971,iec60601-2-27,iec60601-1-8}. Used as guidance only; no certification is claimed.
   \item \textbf{Data and model integrity:} imported ECGs and trained models are versioned artefacts; dataset provenance is recorded and model performance is reported against statistical acceptance criteria rather than a single pass/fail test (lecture: data is the safety artefact of an ML system).
-  \item \textbf{Security (proportionate):} simulated role-based access, audit log of configuration changes, no real personal data, validation of imported files. Data integrity matters because software-generated data is used for safety-critical decisions (lecture).
+  \item \textbf{Combined Safety and Security Plan (STPA-SafeSec):} following the integrated safety--security lifecycle of IEC~61508 and IEC~15408 (Common Criteria) and the STPA-SafeSec method \citep{friedberg,kriaa}, security is analysed alongside safety for interdependencies (conditional dependency, mutual reinforcement, antagonism, independency). \textbf{Conflict resolution policy:} \emph{safety requirements take precedence over security requirements whenever a security control would degrade safety} (for example, an emergency alarm display or acknowledgement in the Rescue role must never be blocked by a login screen or session timeout); otherwise security requirements apply. Proportionate security controls (SEC-01--SEC-05 in the companion \emph{Safety Analysis}) enforce role-based access, validated configuration bounds, strict WFDB/CSV input validation, an append-only auditable event log, and isolation of ML artefacts from the alarm path. No real personal patient data is processed.
   \item \textbf{Ethics:} the team adheres to the ACM/IEEE Software Engineering Code of Ethics \citep{ethics} (public interest first); safety concerns are reported openly in the team and to the lecturer.
 \end{itemize}
 
@@ -187,9 +188,15 @@ R13 & Late start of hazard analysis or specification (``deadline shark'') & M & 
 \subsection{Overview of risk mitigation, monitoring, management (RMMM)}
 The project manager owns the risk table. It is reviewed in every weekly meeting: risks are re-rated, new risks added, and triggered risks get an action owner and deadline. A risk rated H/H triggers an immediate re-plan (reduce scope according to the priorities in Section~\ref{sec:change}).
 
+\paragraph{Risk status review (KW~52, 24 December 2026).}
+\begin{itemize}[noitemsep]
+  \item \textbf{Reduced:} R2 (QRS detector validated on MIT-BIH DS2: Se~0.983, PPV~0.990), R3 (measured 1.2\,ms mean / 2.6\,ms p95 analysis tick against a 40\,ms period), R7 (classical FMEA/FTA/ETA plus STAMP/STPA and STPA-SafeSec complete).
+  \item \textbf{Active and monitored:} R9 (holiday break KW~52--53 reduces bandwidth before M4 on 08 Jan 2027), R12 (the ML module, issues \#6 and \#7, is currently unowned; \texttt{feat/demo-ready-monitor} awaits PR review and merge into \texttt{main}; legacy duplicate UI files and \texttt{ecg\_monitor.zip} were removed in KW~52).
+\end{itemize}
+
 %=====================================================================
 \section{Project Schedule}\label{sec:schedule}
-Today's baseline: plan, literature review and draft specification are due in the week after project start (about 19 Nov 2026); final submission 22 Jan 2027, 12:00.
+Original baseline: plan, literature review and draft specification submitted at M1 (19 Nov 2026); current review point is KW~52 (24 Dec 2026, post-M3); final submission is 22 Jan 2027, 12:00.
 
 \begin{samepage}
 \subsection{Project task set and milestones}
@@ -209,6 +216,24 @@ M6 & 22 Jan 2027, 12:00 & Final submission (code, report, test results, updated 
 \end{tabular}
 \end{center}
 \end{samepage}
+
+\paragraph{Status at post-M3 review (24 December 2026, KW~52).} Milestones M1, M2 and M3 are complete. The requirements baseline, design specification (including the design-level activity diagram and the mechanically verified traceability matrix in Section~13), and the safety analysis (classical FMEA/FTA/ETA, STAMP/STPA, Balgos~2012 comparison, AI/ML hazard analysis, and STPA-SafeSec security analysis) are aligned with the implementation. On branch \texttt{feat/demo-ready-monitor}, the deterministic pipeline, alarm manager (acknowledge and time-limited silence), safety supervisor and self-test, event log with CSV export, automatic lead selection (\texttt{pick\_lead}), and bedside monitor on recorded PTB-XL patients with four role views are implemented and verified by \texttt{run\_all\_tests} (215 checks, including \texttt{test\_wall} and \texttt{test\_traceability}). The QRS detector is validated on unseen MIT-BIH DS2 records (sensitivity~0.983, PPV~0.990 over 49{,}712 beats).
+
+\paragraph{Remaining work to M4 (08 Jan 2027) and M5 (15 Jan 2027).}
+\begin{center}
+\small
+\begin{tabular}{@{}p{1.5cm}p{6.6cm}p{2.6cm}p{2.3cm}@{}}
+\toprule
+Item & Action & Owner & Target\\
+\midrule
+PR merge & Peer-review and merge \texttt{feat/demo-ready-monitor} into \texttt{main} (legacy UI duplicates and binary archive already removed) & PM / QA & KW~1 (M4)\\
+\#1, \#2, \#4 & Replace moving-average filter with 0.5--40\,Hz Butterworth + 50\,Hz notch; calibrate SQI; implement QRS search-back (keep MIT-BIH score green) & Signal processing & M4\\
+\#6, \#7 & Assign owner; train baseline PTB-XL classifier (fold-10 holdout) and RR/rhythm forecaster behind the advisory wall & ML (to assign) & M4\\
+Spec decision & Confirm with team whether Acknowledge re-arms audio after \texttt{ack\_rearm\_time} (IEC~60601-1-8) or remains silent while active & Safety / Alarm & M4\\
+\#9, NFR-02 & Write formal verification/test report accompanying the traceability matrix; execute 30\,min endurance run & QA lead & M5\\
+\bottomrule
+\end{tabular}
+\end{center}
 
 \subsection{Functional decomposition}
 \begin{itemize}[noitemsep]
@@ -284,7 +309,7 @@ M6 & 22 Jan 2027, 12:00 & Final submission (code, report, test results, updated 
 %=====================================================================
 \section{Staff Organization}
 \subsection{Team structure}
-Flat team of eight with clearly assigned roles, organised in four pairs that review each other's work: Saurabh (project management) with Ishika (quality and configuration), Zoa (requirements) with Akanksha (safety), Chandana, Zahra and Uday (signal source, signal processing and alarm logic), and Areesha (user interface) with a rotating partner. Each work package has a primary owner and a backup.
+Flat team of eight with clearly assigned roles, organised in four pairs that review each other's work: Sourabh (project management) with Ishika (quality and configuration), Zoa (requirements) with Akanksha (safety), Chandana, Zahra and Uday (signal source, signal processing and alarm logic), and Areesha (user interface) with a rotating partner. Each work package has a primary owner and a backup.
 \begin{samepage}
 \begin{center}
 \small
@@ -347,6 +372,7 @@ Member & Role & Main responsibilities\\
 \small
 \bibitem[DMO(2007)]{safe} Defence Materiel Organisation (DMO) (2007) \emph{+SAFE, V1.2: a safety extension to CMMI-DEV, V1.2}. Technical Note CMU/SEI-2007-TN-006. Pittsburgh, PA: Software Engineering Institute, Carnegie Mellon University.
 \bibitem[EASA(2024)]{easa} EASA (European Union Aviation Safety Agency) (2024) \emph{Concept paper: guidance for level 1 and 2 machine learning applications}. Cologne: EASA.
+\bibitem[Friedberg et al.(2017)]{friedberg} Friedberg, I., McLaughlin, K., Smith, P., Laverty, D. and Sezer, S. (2017) `STPA-SafeSec: safety and security analysis for cyber-physical systems', \emph{Journal of Information Security and Applications}, 34, pp.~183--196.
 \bibitem[Goldberger et al.(2000)]{physionet} Goldberger, A.L., Amaral, L.A.N., Glass, L., Hausdorff, J.M., Ivanov, P.Ch., Mark, R.G., Mietus, J.E., Moody, G.B., Peng, C.-K. and Stanley, H.E. (2000) `PhysioBank, PhysioToolkit, and PhysioNet: components of a new research resource for complex physiologic signals', \emph{Circulation}, 101(23), pp.~e215--e220.
 \bibitem[Gotterbarn, Miller and Rogerson(1999)]{ethics} Gotterbarn, D., Miller, K. and Rogerson, S. (1999) `Software engineering code of ethics is approved', \emph{Communications of the ACM}, 42(10), pp.~102--108.
 \bibitem[IEC(2010)]{iec61508} IEC (2010) \emph{IEC 61508:2010 Functional safety of electrical/electronic/programmable electronic safety-related systems}, Parts 1--7. 2nd edn. Geneva: IEC.
@@ -355,6 +381,7 @@ Member & Role & Main responsibilities\\
 \bibitem[IEC(2015)]{iec62304} IEC (2015) \emph{IEC 62304:2006+AMD1:2015 Medical device software --- Software life cycle processes}. 1.1 edn. Geneva: IEC.
 \bibitem[ITZBund(2016)]{vmxt} Informationstechnikzentrum Bund (ITZBund) (2016) \emph{V-Modell XT Bund: Das Referenzmodell f\"ur Systementwicklungsprojekte in der Bundesverwaltung, Version 2.0}. Berlin: ITZBund.
 \bibitem[ISO(2019)]{iso14971} ISO (2019) \emph{ISO 14971:2019 Medical devices --- Application of risk management to medical devices}. Geneva: ISO.
+\bibitem[Kriaa et al.(2015)]{kriaa} Kriaa, S., Pietre-Cambacedes, L., Bouissou, M. and Halgand, Y. (2015) `A survey of approaches combining safety and security for industrial control systems', \emph{Reliability Engineering \& System Safety}, 139, pp.~156--178.
 \bibitem[Leveson(2011)]{leveson} Leveson, N.G. (2011) \emph{Engineering a safer world: systems thinking applied to safety}. Cambridge, MA: MIT Press.
 \bibitem[McCabe(1976)]{mccabe} McCabe, T.J. (1976) `A complexity measure', \emph{IEEE Transactions on Software Engineering}, SE-2(4), pp.~308--320.
 \bibitem[Smith and Simpson(2020)]{smith} Smith, D.J. and Simpson, K.G.L. (2020) \emph{The safety critical systems handbook: a straightforward guide to functional safety}. 5th edn. Oxford: Butterworth-Heinemann.

@@ -12,11 +12,14 @@ addpath(fullfile(root, 'test'));
 
 fprintf('MATLAB %s on %s\n', version, computer);
 
-required = {'Signal_Toolbox'};
-for k = 1:numel(required)
-    if ~license('test', required{k})
+% A campus licence covers toolboxes that are not installed, so check both:
+% the licence feature name and the installed product (ver).
+required = {'Signal_Toolbox', 'signal', 'Signal Processing Toolbox'};
+for k = 1:size(required, 1)
+    if ~license('test', required{k,1}) || isempty(ver(required{k,2}))
         error('setup:missingToolbox', ...
-            'Required toolbox missing: %s. See README "Requirements".', required{k});
+            ['Required toolbox missing: %s. Install it from the Add-On ' ...
+             'Explorer (Home > Add-Ons). See README "Install".'], required{k,3});
     end
 end
 

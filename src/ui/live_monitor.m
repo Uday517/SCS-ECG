@@ -47,6 +47,7 @@ mkBtn(146,  'Bradycardia', @() setScenario("bradycardia"));
 mkBtn(272,  'Tachycardia', @() setScenario("tachycardia"));
 mkBtn(398,  'Asystole',    @() setScenario("asystole"));
 mkBtn(524,  'Lead-off',    @() setScenario("lead_off"));
+mkBtn(650,  'PTB-XL record', @() loadRecord());
 
 uilabel(fig, 'Position', [20 130 200 22], 'Text', 'Alarm', 'FontWeight', 'bold');
 uibutton(fig, 'Position', [20 95 150 28], 'Text', 'Acknowledge', ...
@@ -105,6 +106,20 @@ if nargout == 0, clear app; end
 
     function setScenario(name)
         st = session_scenario(st, name);
+        banner.Text = 'NO ALARM';
+        banner.BackgroundColor = [0.92 0.92 0.92];
+    end
+
+    function loadRecord()
+        % UC-08 alt. 3a: play a recorded patient ECG (PTB-XL) instead of
+        % the generator. The record must have been fetched with FETCH_PTBXL.
+        try
+            [s, info] = load_ptbxl(cfg.ptbxl_demo_id, cfg);
+        catch err
+            uialert(fig, err.message, 'PTB-XL record not available');
+            return;
+        end
+        st = session_record(st, s, "ptbxl:" + info.ecg_id);
         banner.Text = 'NO ALARM';
         banner.BackgroundColor = [0.92 0.92 0.92];
     end

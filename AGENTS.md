@@ -31,7 +31,7 @@ Deadline: **22 January 2027, 12:00**. Milestones M1–M6 are in the plan.
 
 | Path | Contents |
 |---|---|
-| `doc/` | plan, literature review, design specification, safety analysis, briefing (`.tex` + `.pdf`) |
+| `doc/` | plan, literature review, design specification, safety analysis, briefing (`.tex` + `.pdf`); `screenshots/` for the README |
 | `src/signal/` | synthetic generator, PTB-XL import |
 | `src/processing/` | filters, QRS detection, heart rate, signal quality |
 | `src/alarm/` | rhythm rules, alarm state machine, supervisor |
@@ -44,7 +44,12 @@ Deadline: **22 January 2027, 12:00**. Milestones M1–M6 are in the plan.
 
 ```matlab
 setup            % paths + toolbox check
-run_all_tests    % 16 checks; the merge gate
+run_all_tests    % 215 checks; the merge gate
+demo_fetch       % one-time: download the demo records, build the local cache
+ecg_monitor      % the bedside monitor used for the demonstration
+demo_sequence    % engine rehearsal: every rhythm, asystole and VF included
+alarm_sound_check % play the three alarm patterns once
+validate_detector % MIT-BIH score of the QRS detector (needs mitbih_fetch once)
 run_demo         % end-to-end smoke run
 run_demo(true)   % with a plot
 ```

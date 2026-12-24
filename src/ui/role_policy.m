@@ -33,7 +33,7 @@ switch role
 
     case 'nurse'
         pol.showAck = true;  pol.showFreeze = true;  pol.showScroll = true;
-        pol.showScenario = true; pol.showEvents = true;
+        pol.showScenario = false; pol.showEvents = true; % UC-08, SR-04
         pol.showAlarmDetail = true; pol.showRhythm = true; pol.showGrid = true;
 
     case 'paramedic'            % large, glanceable, no history / event list

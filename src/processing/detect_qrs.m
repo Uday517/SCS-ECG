@@ -44,9 +44,38 @@ idx = refine_fiducial(idx, y, cfg);
 t_R = s.t(idx);
 RR  = diff(t_R);
 HR  = 60 ./ RR;
+w   = qrs_width(y, idx, cfg);                                % QRS duration
 
 beats = struct('t_R', t_R, 'RR', RR, 'HR', HR, ...
-               'quality', s.quality(1), 'n', numel(t_R));
+               'qrs_ms', w, 'quality', s.quality(1), 'n', numel(t_R));
+end
+
+% ----------------------------------------------------------------------
+function w = qrs_width(y, idx, cfg)
+% Width of each QRS at 15 % of its peak amplitude, in ms.
+% Used by the PVC rule in RHYTHM_RULES; capped at 200 ms because a wider
+% "complex" is baseline movement, not a depolarisation.
+base = median(y);
+w = zeros(numel(idx), 1);
+limit = round(0.2 * cfg.fs);
+for k = 1:numel(idx)
+    p = idx(k);
+    amp = y(p) - base;
+    if amp <= 0
+        w(k) = NaN;                   % not a positive R peak in this lead
+        continue;
+    end
+    thr = base + 0.15 * amp;
+    lo = p;
+    while lo > 1 && (p - lo) < limit && y(lo) > thr
+        lo = lo - 1;
+    end
+    hi = p;
+    while hi < numel(y) && (hi - p) < limit && y(hi) > thr
+        hi = hi + 1;
+    end
+    w(k) = (hi - lo) / cfg.fs * 1000;
+end
 end
 
 % ----------------------------------------------------------------------
@@ -133,5 +162,5 @@ end
 % ----------------------------------------------------------------------
 function beats = empty_beats(s)
 beats = struct('t_R', zeros(0,1), 'RR', zeros(0,1), 'HR', zeros(0,1), ...
-               'quality', s.quality(1), 'n', 0);
+               'qrs_ms', zeros(0,1), 'quality', s.quality(1), 'n', 0);
 end
