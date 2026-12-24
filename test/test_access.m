@@ -13,6 +13,7 @@ assert(nur.canAcknowledge && nur.canSilence && nur.canExport, ...
     'nurse cannot handle or record alarms');
 assert(~nur.canConfigureLimits, 'nurse may change alarm limits (SR-04)');
 assert(~nur.canNavigate, 'nurse can change patient; the physician owns the list');
+assert(~nur.showScenario, 'nurse may run scenarios (UC-08, SR-04)');
 assert(nur.canConfigureDisplay, 'nurse cannot change sweep or gain');
 
 res = access_policy('rescue');
